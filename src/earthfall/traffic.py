@@ -18,6 +18,7 @@ from earthfall import monitor
 from earthfall.monitor import Gauge
 
 KEEP_DAYS = 7
+TRACE = 160
 ERROR_LIMIT_PERCENT = 1.0
 SLOW_LIMIT_MS = 300.0
 REFUSED_LIMIT_PERCENT = 20.0
@@ -106,6 +107,11 @@ class Minute(BaseModel):
     slow_ms: float | None
 
 
+class Beat(BaseModel):
+    ms: float
+    status: int
+
+
 class Watch(BaseModel):
     """The API over the last `minutes`, seen from outside and from inside the model."""
 
@@ -126,6 +132,7 @@ class Watch(BaseModel):
     chances: list[float] = Field(description="share of answers per tenth, from 0-10% to 90-100%")
     chances_in_training: list[float]
     unlike_training: int = Field(description="inputs outside what the model has ever seen")
+    trace: list[Beat] = Field(description="the newest requests, oldest first")
     gauges: list[Gauge]
 
 
@@ -245,5 +252,9 @@ def watch(
         chances=_shares(asked["chance"]),
         chances_in_training=_shares(learned["chance"]),
         unlike_training=int(outside.sum()),
+        trace=[
+            Beat(ms=round(float(ms), 1), status=int(status))
+            for ms, status in rows[["ms", "status"]].tail(TRACE).itertuples(index=False)
+        ],
         gauges=[*_speed_gauges(rows), *_input_gauges(asked, learned)],
     )

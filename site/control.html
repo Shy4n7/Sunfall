@@ -3,284 +3,74 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Earthfall control room</title>
-<meta name="claude:search" content="The control room of a solar storm forecast that runs by itself. A dial shows every run of the past week, bars show how close each alarm is to its limit, buttons plant a fault to see which alarms catch it, and lists show the model checks and every run. Black page, one orange disc, serif type.">
-<meta name="description" content="What Earthfall did, what it watches, and what happens when something breaks.">
-<meta name="theme-color" content="#000000">
-<style>
-@font-face{font-family:"Instrument Serif";src:url(fonts/instrument-serif-latin-400-normal.woff2) format("woff2");font-display:swap}
-:root{--w:#F0EEE6;--dim:#A9A79F;--o:#E2885D;--line:#2A2926;--pad:clamp(22px,6vw,96px);--serif:"Instrument Serif",Georgia,serif;color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-html{background:#000;-webkit-text-size-adjust:100%}
-body{margin:0;background:#000;color:var(--w);font:400 20px/1.42 var(--serif);overflow-x:clip}
-h1,h2,p,ol,ul,dl,dd{margin:0;padding:0;font-weight:400;list-style:none}
-h1{font-size:clamp(44px,7vw,92px);line-height:1;letter-spacing:-.012em;text-wrap:balance}
-h2{font-size:clamp(34px,4.4vw,56px);line-height:1.05;letter-spacing:-.012em;text-wrap:balance}
-p{max-width:36em;text-wrap:pretty}
-.dim{color:var(--dim)}
-a{color:inherit;text-underline-offset:5px;text-decoration-thickness:1px;text-decoration-color:#77746C}a:hover{text-decoration-color:currentColor}
-button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
-:focus-visible{outline:2px solid var(--o);outline-offset:4px}
-section{padding:0 var(--pad)}section~section{padding-top:96px}
-h2+p{margin-top:14px}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
+<title>Earthfall control</title>
+<meta name="claude:search" content="A mission control room for a solar storm forecast. A wall of screens on one page: a moving map of the clouds between the Sun and Earth, an arrivals board with countdowns, alarm lamps that flash, a running log, a scope of the API's response times, the live model, and switches that break things on purpose. Dark, amber and red.">
+<meta name="description" content="The Earthfall control room. Every cloud, every alarm and every run, on one wall.">
+<meta name="theme-color" content="#050505">
+<link rel="stylesheet" href="control.css">
 </head>
 <body>
+<header class="bar">
+  <a class="name" href="index.html">Earthfall</a>
+  <div class="cell"><span id="utc" class="read">00:00:00</span><small>UTC</small></div>
+  <div class="cell wide"><span id="local" class="read">00:00:00</span><small id="zone">your time</small></div>
+  <div class="cell"><span id="next" class="read">00:00:00</span><small>to next run</small></div>
+  <div class="cell week"><div id="week" role="img" aria-label="Runs of the past seven days"></div><small id="weeksay">runs, past 7 days</small></div>
+  <button id="master" class="master" type="button" aria-live="polite">Starting</button>
+</header>
 
-<style>
-header{display:flex;justify-content:space-between;align-items:center;min-height:60px;padding:env(safe-area-inset-top) var(--pad) 0;font-size:22px}
-header nav{display:flex;gap:24px}
-header a{min-height:44px;display:inline-flex;align-items:center}
-.top{display:grid;gap:30px;padding-top:26px}
-#say{margin-top:16px}
-.dial{width:min(100%,58svh,560px);margin:0 auto}
-.dial svg{display:block;width:100%;height:auto;overflow:visible;touch-action:manipulation}
-.dial text{font:400 20px var(--serif);fill:var(--dim);text-anchor:middle}
-.dial .big{font-size:44px;fill:var(--w)}.dial .word{font-size:24px;fill:var(--w)}
-.dial.bad .big,.dial.bad .word{fill:#000}
-.slot{cursor:pointer}.slot path{fill:none;stroke-width:16;transition:stroke .2s}
-.slot .hit{stroke:transparent;stroke-width:44}
-#picked{text-align:center;text-wrap:balance;margin:14px auto 0;min-height:2.9em}
-@media(min-width:900px){.top{grid-template-columns:1fr minmax(0,min(44vw,70svh));align-items:center;column-gap:5vw;min-height:calc(100svh - 80px)}.dial{width:100%;max-width:none}}
-</style>
-<header><nav><a href="index.html">Earthfall</a><a href="api.html">API</a></nav><a href="https://shy4n7.github.io/shyan-portfolio/">Shyan Paul</a></header>
-<main>
-<section class="top">
-  <div aria-live="polite">
-    <h1 id="head">Reading the instruments</h1>
-    <p id="say"></p>
-  </div>
-  <div>
-    <div class="dial" id="dialbox"><svg id="dial" viewBox="-220 -220 440 440" role="img" aria-label="The runs of the past seven days, four a day"></svg></div>
-    <p id="picked" aria-live="polite"></p>
-  </div>
-</section>
+<main class="wall" id="wall" data-show="board">
+  <section class="screen map" aria-label="Map">
+    <h2><i class="led"></i>Sun to Earth</h2>
+    <canvas id="map" tabindex="0" aria-label="Map of the clouds on their way. Use the arrow keys to step through them."></canvas>
+    <div class="target" id="target" aria-live="polite"></div>
+    <p class="note" id="mapnote">Positions are estimates</p>
+  </section>
 
-<style>
-#steps{margin-top:28px;border-bottom:1px solid var(--line);counter-reset:s}
-#steps li{counter-increment:s;display:grid;grid-template-columns:1em 3.9em 1fr;gap:0 12px;padding:14px 0;border-top:1px solid var(--line)}
-#steps li::before{content:counter(s);color:var(--dim)}
-@media(min-width:900px){#steps li{grid-template-columns:3em 9em 1fr}}
-</style>
-<section>
-  <h2>What one run does</h2>
-  <p class="dim" id="stepsay"></p>
-  <ol id="steps"></ol>
-</section>
+  <section class="screen board" data-ch="board" aria-label="Arrivals board">
+    <h2><i class="led"></i>Arrivals<span id="boardnote"></span></h2>
+    <div class="cols" aria-hidden="true"><span>Chance</span><span>Expected in</span><span>NASA says</span></div>
+    <ol id="board"></ol>
+  </section>
 
-<style>
-.drills{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0 0}
-.drills button{min-height:48px;padding:8px 20px;border:1px solid #4a4842;border-radius:24px;text-align:left}
-.drills button[aria-pressed=true]{background:var(--w);color:#000;border-color:var(--w)}
-#drillsay{margin-top:20px;min-height:4.3em}
-#gauges{margin-top:20px;display:grid;gap:26px}
-.g .row{display:flex;justify-content:space-between;gap:18px;align-items:baseline}
-.g .n{flex:none;color:var(--dim)}
-.track{position:relative;height:10px;margin-top:10px;background:var(--line)}
-.track i{position:absolute;inset:0 auto 0 0;background:var(--w);transition:width .5s cubic-bezier(.2,.75,.15,1),background .3s}
-.track b{position:absolute;top:-6px;bottom:-6px;left:80%;width:2px;background:var(--o)}
-.g.ring .track i{background:var(--o)}.g.ring .n{color:var(--o)}
-.g .why{color:var(--dim);margin-top:8px}
-@media(min-width:900px){#gauges{grid-template-columns:1fr 1fr;gap:34px 6vw}#drillsay{min-height:2.9em}}
-</style>
-<section>
-  <h2>What it watches</h2>
-  <p class="dim">A bar that reaches the orange line rings an alarm. The numbers are the reading and its limit. Break something and see what gets noticed.</p>
-  <div class="drills" id="drills" role="group" aria-label="Plant a fault"></div>
-  <p id="drillsay" aria-live="polite"></p>
-  <div id="gauges"></div>
-</section>
+  <section class="screen alarms" data-ch="alarms" aria-label="Alarms">
+    <h2><i class="led"></i>Alarms<span id="alarmnote"></span></h2>
+    <div class="lamps" id="lamps"></div>
+    <p class="detail" id="detail">Tap a lamp to read it.</p>
+  </section>
 
-<style>
-#checks,#runs{margin-top:26px;border-bottom:1px solid var(--line)}
-#checks li,#runs li{display:grid;gap:2px 24px;padding:14px 0;border-top:1px solid var(--line)}
-#checks li{grid-template-columns:3.4em 1fr}#checks .d{grid-column:2;color:var(--dim)}
-.no{color:var(--o)}
-#runs .d{color:var(--dim)}
-#more{min-height:48px;margin-top:12px;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px;text-decoration-color:#77746C}
-@media(min-width:900px){#checks li{grid-template-columns:5em 1fr 1fr}#checks .d{grid-column:auto}#runs li{grid-template-columns:14em 1fr}}
-footer{margin-top:96px;border-top:1px solid var(--line);padding:26px var(--pad) calc(40px + env(safe-area-inset-bottom));color:var(--dim)}
-</style>
-<section>
-  <h2 id="modelhead">The model</h2>
-  <p class="dim" id="modelsay"></p>
-  <ul id="checks"></ul>
-</section>
+  <section class="screen log" data-ch="log" aria-label="Log">
+    <h2><i class="led"></i>Log</h2>
+    <ol id="log" tabindex="0"></ol>
+  </section>
 
-<section>
-  <h2>Every run</h2>
-  <ol id="runs"></ol>
-  <button id="more" hidden></button>
-</section>
+  <section class="screen scope" data-ch="api" aria-label="API">
+    <h2><i class="led" id="apiled"></i>API<span id="apinote"></span></h2>
+    <canvas id="scope" role="img" aria-label="Response time of the newest requests"></canvas>
+    <dl id="apinums"></dl>
+  </section>
+
+  <section class="screen model" data-ch="model" aria-label="Model">
+    <h2><i class="led"></i>Model<span id="modelnote"></span></h2>
+    <ul id="checks"></ul>
+    <p class="detail" id="duel"></p>
+  </section>
+
+  <section class="screen drills" data-ch="drills" aria-label="Drills">
+    <h2><i class="led off" id="drillled"></i>Break something<span>drills only</span></h2>
+    <div id="switches"></div>
+    <div class="acts"><button id="ack" type="button" disabled>Acknowledge</button><button id="sound" type="button" aria-pressed="false">Sound off</button></div>
+  </section>
 </main>
-<footer><p>An experiment. For official forecasts, use <a href="https://www.swpc.noaa.gov/">NOAA's Space Weather Prediction Center</a>.</p></footer>
 
-<script>
-{
-const $ = id => document.getElementById(id);
-const SVG = 'http://www.w3.org/2000/svg', HOUR = 36e5, SLOTS = 28, FIRST = 6;
-const plural = (n, one, many) => n === 1 ? `${n} ${one}` : `${n.toLocaleString('en-GB')} ${many}`;
-const time = date => new Intl.DateTimeFormat('en-GB', {weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true}).format(date).replace(',', '');
-const clock = date => new Intl.DateTimeFormat('en-GB', {hour: 'numeric', minute: '2-digit', hour12: true}).format(date);
-const pct = p => p < .01 ? 'under 1%' : Math.round(p * 100) + '%';
-const STARTED = {schedule: 'on schedule', push: 'after a code change', workflow_dispatch: 'by hand', 'by hand': 'by hand'};
-const ago = ms => ms < 9e4 ? 'just now' : ms < HOUR ? `${Math.round(ms / 6e4)} minutes ago` : ms < 48 * HOUR ? `${plural(Math.round(ms / HOUR), 'hour', 'hours')} ago` : `${Math.round(ms / 24 / HOUR)} days ago`;
-const el = (tag, text, cls) => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
-let room, all = false;
-
-function make(tag, attrs, parent) {
-  const n = document.createElementNS(SVG, tag);
-  for (const k in attrs) n.setAttribute(k, attrs[k]);
-  parent?.append(n);
-  return n;
-}
-
-// The scheduled start at or before a moment.
-function slotStart(ms) {
-  const every = room.every_hours * HOUR, shift = room.first_run_minute * 6e4;
-  return Math.floor((ms - shift) / every) * every + shift;
-}
-
-function slots() {
-  const every = room.every_hours * HOUR, last = slotStart(Date.now());
-  const born = Math.min(...room.runs.map(r => +new Date(r.at)));
-  return Array.from({length: SLOTS}, (_, i) => {
-    const start = last - (SLOTS - 1 - i) * every;
-    const runs = room.runs.filter(r => { const t = +new Date(r.at); return t >= start && t < start + every; });
-    const state = runs.length ? (runs.some(r => r.alarms.length || r.feed_ok === false) ? 'alarm' : 'ok')
-      : start + every <= born ? 'before' : i === SLOTS - 1 ? 'due' : +new Date(room.as_of) < start ? 'unknown' : 'missed';
-    return {start, runs, state};
-  });
-}
-
-function draw(ringing) {
-  const svg = $('dial'), R = 178, step = 360 / SLOTS;
-  svg.replaceChildren();
-  $('dialbox').classList.toggle('bad', ringing > 0);
-  make('circle', {r: 104, fill: ringing ? '#E2885D' : 'none', stroke: ringing ? 'none' : '#4a4842'}, svg);
-  make('text', {y: 4, class: 'big'}, svg).textContent = ringing || 'Quiet';
-  make('text', {y: 38, class: 'word'}, svg).textContent = ringing ? (ringing === 1 ? 'alarm' : 'alarms') : 'no alarms';
-  const colour = {ok: '#F0EEE6', alarm: '#E2885D', before: '#2A2926', due: '#77746C', unknown: '#2A2926', missed: '#000'};
-  const list = slots();
-  list.forEach((s, i) => {
-    // The newest slot ends at the top. A wider gap every four slots marks a day.
-    const a0 = i * step + 1.6 + (i % 4 === 0 ? 1.6 : 0), a1 = (i + 1) * step - 1.6 - (i % 4 === 3 ? 1.6 : 0);
-    const at = a => [R * Math.sin(a * Math.PI / 180), -R * Math.cos(a * Math.PI / 180)].map(v => v.toFixed(1)).join(' ');
-    const d = `M${at(a0)}A${R} ${R} 0 0 1 ${at(a1)}`, g = make('g', {class: 'slot'}, svg);
-    if (s.state === 'missed') make('path', {d, stroke: '#E2885D', style: 'stroke-width:16'}, g);
-    make('path', {d, stroke: colour[s.state], style: s.state === 'missed' ? 'stroke-width:12' : ''}, g);
-    make('path', {d, class: 'hit'}, g);
-    g.addEventListener('click', () => pick(s));
-  });
-  pick([...list].reverse().find(s => s.runs.length) ?? list.at(-1));
-}
-
-function pick(s) {
-  const r = s.runs[0], name = `${time(s.start)} to ${clock(s.start + room.every_hours * HOUR)}`;
-  $('picked').textContent = r
-    ? `Ran ${time(new Date(r.at))}${r.trigger ? ', ' + (STARTED[r.trigger] ?? r.trigger) : ''}. ${r.alarms.length ? 'Rang: ' + r.alarms.join(', ') + '.' : 'No alarms.'}${s.runs.length > 1 ? ` ${s.runs.length} runs in these six hours.` : ''}`
-    : {before: `${name}. Not switched on yet.`, due: `The next run is due any time from ${clock(s.start)}.`, unknown: `${name}. This copy of the page is older than that.`, missed: `${name}. No run. This one was missed.`}[s.state];
-}
-
-function headline() {
-  const last = new Date(room.runs[0].at), gap = Date.now() - last, ringing = room.gauges.filter(g => g.ringing).length;
-  const next = slotStart(Date.now()) + room.every_hours * HOUR;
-  if (gap > (2 * room.every_hours + 1) * HOUR) {
-    $('head').textContent = `No news for ${Math.round(gap / HOUR)} hours.`;
-    $('say').textContent = `The newest run this page knows of was ${time(last)}. Either the pipeline has stopped, or this copy of the page is old.`;
-  } else {
-    $('head').textContent = ringing ? `${plural(ringing, 'alarm is', 'alarms are')} ringing.` : 'Everything is running.';
-    $('say').textContent = `It runs by itself every ${room.every_hours} hours. The last run was ${ago(gap)}, and the next one is due around ${clock(next)}.`;
-  }
-  draw(ringing);
-}
-
-function steps() {
-  const r = room.runs[0], live = room.versions.find(v => v.live), n = v => v.toLocaleString('en-GB');
-  $('stepsay').textContent = `The numbers are from ${time(new Date(r.at))}${r.seconds ? `. It took ${Math.round(r.seconds)} seconds` : ''}.`;
-  const list = [
-    ['Read', r.feed_ok === false ? "NASA's records could not be read. It went on with what it had." : r.new_records === null ? "NASA's newest records." : `${plural(r.new_records, 'new or edited record', 'new or edited records')} from NASA.`],
-    ['Clean', `${n(room.measurements)} measurements pass. ${n(room.without_direction)} have no direction, and ${n(room.broken)} ${room.broken === 1 ? 'is' : 'are'} broken.`],
-    ['Train', r.retrained ? `Trained a new version. ${live.version} is live.` : `Not due. It trains once a week, and ${live.version} is live.`],
-    ['Forecast', `${plural(r.clouds, 'cloud', 'clouds')}. The best chance of a hit is ${pct(r.best)}.`],
-    ['Log', `${n(room.forecasts_logged)} forecasts written down so far, and ${n(room.nasa_logged)} from NASA's own model.`],
-    ['Check', r.alarms.length ? `Rang: ${r.alarms.join(', ')}.` : `${room.gauges.length} things checked. No alarms.`],
-  ];
-  $('steps').replaceChildren(...list.map(([a, b]) => { const li = el('li'); li.append(el('span', a), el('span', b, 'dim')); return li; }));
-}
-
-const shown = new Map();
-function gauges(list) {
-  for (const g of list) {
-    let row = shown.get(g.name);
-    if (!row) {
-      row = el('div', '', 'g');
-      const head = el('div', '', 'row'), track = el('div', '', 'track');
-      head.append(el('span', g.label), el('span', '', 'n'));
-      track.append(el('i'), el('b')); track.setAttribute('role', 'img');
-      row.append(head, track, el('p', '', 'why'));
-      $('gauges').append(row); shown.set(g.name, row);
-    }
-    const near = g.value === null ? 0 : Math.min(100, g.value / g.limit * 80);
-    row.classList.toggle('ring', g.ringing);
-    row.querySelector('i').style.width = near + '%';
-    row.querySelector('.n').textContent = g.value === null ? 'too early' : `${g.value} of ${g.limit}`;
-    row.querySelector('.track').setAttribute('aria-label', `${g.label}: ${g.value ?? 'not enough data yet'}, limit ${g.limit}${g.ringing ? ', ringing' : ''}`);
-    row.querySelector('.why').textContent = g.ringing || g.value === null ? g.text : '';
-  }
-}
-
-function drills() {
-  const options = [{id: 'real', label: 'Nothing broken', gauges: room.gauges}, ...room.drills];
-  const choose = d => {
-    document.querySelectorAll('#drills button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === d.id));
-    gauges(d.gauges);
-    const rang = d.gauges.filter(g => g.ringing).length;
-    $('drillsay').textContent = d.id === 'real' ? 'These are the real readings from the last run.'
-      : `A drill, not a real fault. ${d.fault} ${rang ? `${plural(rang, 'alarm catches', 'alarms catch')} it.` : 'Nothing rings. This one gets past every alarm, and it is a known blind spot.'}`;
-  };
-  $('drills').replaceChildren(...options.map(d => { const b = el('button', d.label); b.dataset.id = d.id; b.addEventListener('click', () => choose(d)); return b; }));
-  choose(options[0]);
-}
-
-function model() {
-  const live = room.versions.find(v => v.live), refused = room.versions.filter(v => !v.shipped).length;
-  $('modelhead').textContent = `Why ${live.version} is live`;
-  $('modelsay').textContent = `It learned from ${live.cmes.toLocaleString('en-GB')} clouds, of which ${live.arrivals} hit Earth. A new version replaces it only if every check passes.` + (refused ? ` ${plural(refused, 'version was', 'versions were')} refused so far.` : '');
-  $('checks').replaceChildren(...live.checks.map(c => {
-    const li = el('li'), name = c.name[0].toUpperCase() + c.name.slice(1), d = c.detail[0].toUpperCase() + c.detail.slice(1);
-    li.append(el('span', c.passed ? 'Pass' : 'Fail', c.passed ? '' : 'no'), el('span', name), el('span', d, 'd'));
-    return li;
-  }));
-}
-
-function runs() {
-  const list = room.runs.slice(0, all ? undefined : FIRST);
-  $('runs').replaceChildren(...list.map(r => {
-    const li = el('li'), parts = [`${plural(r.clouds, 'cloud', 'clouds')}, best chance ${pct(r.best)}.`];
-    if (r.new_records !== null) parts.push(`${plural(r.new_records, 'new record', 'new records')}.`);
-    if (r.feed_ok === false) parts.push('NASA did not answer.');
-    if (r.retrained) parts.push('Trained a new version.');
-    if (r.trigger) parts.push(`Started ${STARTED[r.trigger] ?? r.trigger}.`);
-    parts.push(r.alarms.length ? `Rang: ${r.alarms.join(', ')}.` : 'No alarms.');
-    li.append(el('span', time(new Date(r.at))), el('span', parts.join(' '), 'd'));
-    return li;
-  }));
-  const hidden = room.runs.length - list.length;
-  $('more').hidden = hidden <= 0; $('more').textContent = `Show the other ${hidden}`;
-}
-
-$('more').addEventListener('click', () => { all = true; runs(); });
-fetch('data/control.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(data => {
-  room = data; headline(); steps(); drills(); model(); runs();
-}).catch(error => {
-  $('head').textContent = 'The instruments could not be read.';
-  $('say').textContent = 'Check your connection, then reload the page.';
-  document.querySelectorAll('section:not(.top)').forEach(s => { s.hidden = true; });
-  console.error(error);
-});
-}
-</script>
+<nav class="keys" id="keys" aria-label="Choose a screen">
+  <button data-to="board" aria-pressed="true">Board</button>
+  <button data-to="alarms">Alarms</button>
+  <button data-to="log">Log</button>
+  <button data-to="api">API</button>
+  <button data-to="model">Model</button>
+  <button data-to="drills">Break</button>
+</nav>
+<script src="control.js"></script>
 </body>
 </html>

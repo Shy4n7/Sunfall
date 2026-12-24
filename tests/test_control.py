@@ -60,7 +60,7 @@ def test_the_page_knows_the_real_schedule():
     minute, hours = re.search(r'cron: "(\d+) ([\d,]+) ', text).groups()
     expected = [divmod(config.RUN_MINUTE + 60 * config.RUN_EVERY_HOURS * i, 60) for i in range(4)]
     assert expected == [(int(h), int(minute)) for h in hours.split(",")]
-    assert "data/control.json" in (ROOT / "site" / "control.html").read_text()
+    assert "data/control.json" in (ROOT / "site" / "control.js").read_text()
 
 
 def test_export_is_what_the_page_reads(ready):

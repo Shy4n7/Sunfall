@@ -63,11 +63,11 @@ published history (2010 to July 2026) ────┘         │               
 | `GET /metrics` | The same requests for Prometheus |
 | `GET /health/ready` | 503 when the records were not read for 24 hours, or no model is live |
 
-The page shows a day it got right and its most confident mistake. Its control room shows every run, how close each alarm is to ringing, and drills: faults planted on purpose and passed through the real alarm code, including one that gets past it. It reads plain files, so `earthfall export` is enough to host it anywhere without a server.
+The page shows a day it got right and its most confident mistake. `control.html` is the control room: a live map of the clouds, an arrivals board, alarm lamps, a log, the API's response times and the model on one wall. Its switches plant faults and pass them through the real alarm code, including one that gets past it. It reads plain files, so `earthfall export` is enough to host it anywhere without a server.
 
 ## Watching the API
 
-`api.html` refreshes every 5 seconds while the API runs. It watches two things:
+The control room's API screen refreshes every 5 seconds while the API runs. It watches two things:
 
 - **The service:** share of failed and refused requests, and the time 19 in 20 requests stay under.
 - **The model:** whether the clouds it is asked about look like those it learned from, how many lie outside anything it has seen, and how its answers spread against training.
