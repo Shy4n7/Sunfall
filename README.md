@@ -41,7 +41,27 @@ published history (2010 to July 2026) ────┘         │               
 | Test | `earthfall evaluate` | Walks forward through the past and scores each model |
 | Train | `earthfall train` | Trains a version. It goes live only if it passes the gate |
 | Forecast | `earthfall predict` | Lists the CMEs still on their way |
+| Show | `earthfall serve` | Runs the API and the page |
 | Undo | `earthfall rollback` | Puts the previous live version back |
+
+## The API and the page
+
+`uv run earthfall serve`, then open http://127.0.0.1:8000. The API describes itself at `/docs`.
+
+| Address | Answer |
+|---|---|
+| `GET /v1/forecast` | Every recent CME, its chance and its window |
+| `GET /v1/replays/2024-05-10` | A past forecast made with only what was known then, and what happened |
+| `GET /v1/scores` | How often forecasts like these were right |
+| `GET /v1/model` | The live version and the hash of the data it learned from |
+| `POST /v1/what-if` | The chance of an invented CME |
+| `GET /health/ready` | 503 when no new record came for 48 hours, or no model is live |
+
+The page shows a day it got right and its most confident mistake. It reads plain files, so `earthfall export` is enough to host it anywhere without a server.
+
+```bash
+docker build -t earthfall . && docker run --rm -p 8000:8000 earthfall
+```
 
 ## The gate
 

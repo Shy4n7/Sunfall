@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Earthfall</title>
+<meta name="claude:search" content="A solar storm forecast page. It draws the clouds the Sun has thrown out on a map with the Sun in the centre and Earth below, gives each one a chance of reaching Earth and an arrival window, replays two past days with their outcome, and shows how often such forecasts were right. Black page, one orange Sun, serif type.">
+<meta name="description" content="Will this solar storm cloud reach Earth, and when?">
+<meta name="theme-color" content="#000000">
+<style>
+@font-face{font-family:"Instrument Serif";src:url(fonts/instrument-serif-latin-400-normal.woff2) format("woff2");font-display:swap}
+:root{--w:#F0EEE6;--dim:#A9A79F;--o:#E2885D;--line:#2A2926;--pad:clamp(22px,6vw,96px);--serif:"Instrument Serif",Georgia,serif;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{background:#000;-webkit-text-size-adjust:100%}
+body{margin:0;background:#000;color:var(--w);font:400 20px/1.42 var(--serif);overflow-x:clip}
+h1,h2,p,ol{margin:0;padding:0;font-weight:400}
+h1{font-size:clamp(44px,7vw,92px);line-height:1;letter-spacing:-.012em;text-wrap:balance}
+h2{font-size:clamp(34px,4.4vw,56px);line-height:1.05;letter-spacing:-.012em;text-wrap:balance}
+p{max-width:36em;text-wrap:pretty}
+.dim{color:var(--dim)}
+a{color:inherit;text-underline-offset:5px;text-decoration-thickness:1px;text-decoration-color:#77746C}a:hover{text-decoration-color:currentColor}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--o);outline-offset:4px}
+section{padding:0 var(--pad)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;justify-content:space-between;align-items:center;min-height:60px;padding:env(safe-area-inset-top) var(--pad) 0;font-size:22px}
+header a{min-height:44px;display:inline-flex;align-items:center}
+.days{display:flex;flex-wrap:wrap;gap:0 26px;margin:14px 0 22px}
+.days button{min-height:44px;color:var(--dim);border-bottom:1px solid transparent}
+.days button[aria-pressed=true]{color:var(--w);border-color:var(--o)}
+.top{display:grid;gap:26px;padding-top:12px}
+#say{margin-top:16px}
+#old{margin-top:16px;color:var(--o)}
+.map{position:relative;width:min(100%,62svh,620px);margin:0 auto}
+.map svg{display:block;width:100%;height:auto;overflow:visible;touch-action:manipulation}
+.map text{font:400 22px var(--serif);fill:var(--w);paint-order:stroke;stroke:#000;stroke-width:8px}
+.cloud{cursor:pointer}.cloud .hit{stroke:transparent;stroke-width:26;fill:none}
+.cloud .arc{fill:none;stroke:var(--w);stroke-linecap:round;transition:stroke .2s}
+.cloud.on .arc{stroke:var(--o);stroke-opacity:1!important}
+#picked{text-align:center;text-wrap:balance;margin:12px auto 0;min-height:4.3em}
+@media(min-width:900px){.top{grid-template-columns:1fr minmax(0,min(46vw,72svh));align-items:center;column-gap:5vw;min-height:calc(100svh - 80px)}.map{width:100%;max-width:none}#picked{min-height:3em}}
+</style>
+<header><span>Earthfall</span><a href="https://shy4n7.github.io/shyan-portfolio/">Shyan Paul</a></header>
+<main>
+<section class="top">
+  <div>
+    <div class="days" role="group" aria-label="Which day to show">
+      <button data-day="now" aria-pressed="true">Now</button>
+      <button data-day="2024-05-10" aria-pressed="false">10 May 2024</button>
+      <button data-day="2022-05-27" aria-pressed="false">27 May 2022</button>
+    </div>
+    <div aria-live="polite">
+      <h1 id="head">Reading the Sun</h1>
+      <p id="say"></p>
+      <p id="old" hidden></p>
+    </div>
+  </div>
+  <div>
+    <div class="map"><svg id="map" viewBox="-300 -300 600 600" role="img" aria-label="Map of the clouds between the Sun and Earth"></svg></div>
+    <p id="picked" aria-live="polite"></p>
+  </div>
+</section>
+
+<style>
+.list{padding-top:56px}
+.list h2{margin-bottom:8px}
+#rows{list-style:none;margin-top:26px;border-bottom:1px solid var(--line)}
+#rows button{display:grid;grid-template-columns:4.3em 1fr;gap:4px 18px;align-items:baseline;width:100%;text-align:left;padding:16px 0;border-top:1px solid var(--line)}
+#rows .p{font-size:38px;line-height:1;grid-row:span 2;align-self:center}
+#rows [aria-pressed=true] .p{color:var(--o)}
+#more{min-height:48px;margin-top:12px;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px;text-decoration-color:#77746C}
+@media(min-width:900px){#rows button{grid-template-columns:5em 1.1fr 1fr;column-gap:32px}#rows .p{grid-row:auto}}
+</style>
+<section class="list">
+  <h2 id="listhead">The clouds</h2>
+  <p class="dim" id="listsay"></p>
+  <ol id="rows"></ol>
+  <button id="more" hidden></button>
+</section>
+
+<style>
+.trust{padding-top:96px}
+.trust p{margin-top:16px}
+#bins{margin:36px 0 10px;display:grid;gap:22px;max-width:860px}
+.bin{display:grid;grid-template-columns:7.6em 1fr;gap:16px;align-items:center}
+.bar{position:relative;height:14px;background:var(--line)}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--w)}
+.bar b{position:absolute;top:-6px;bottom:-6px;width:2px;margin-left:-1px;background:var(--o)}
+.key{display:flex;flex-wrap:wrap;gap:4px 26px;color:var(--dim)}
+.key i,.key b{display:inline-block;vertical-align:middle;margin-right:10px}
+.key i{width:26px;height:12px;background:var(--w)}.key b{width:2px;height:20px;background:var(--o)}
+.how{display:grid;gap:44px;padding-top:96px;padding-bottom:96px}
+.how p{margin-top:14px}
+@media(min-width:900px){.how{grid-template-columns:1fr 1fr;column-gap:6vw}}
+footer{border-top:1px solid var(--line);padding:26px var(--pad) calc(40px + env(safe-area-inset-bottom));color:var(--dim)}
+footer p+p{margin-top:12px}
+</style>
+<section class="trust">
+  <h2>Can you trust the percentages?</h2>
+  <p id="trust1"></p>
+  <div id="bins"></div>
+  <div class="key"><span><i></i>how many really came</span><span><b></b>what it said, on average</span></div>
+  <p id="trust2"></p>
+</section>
+
+<section class="how">
+  <div>
+    <h2>How it decides</h2>
+    <p>Three things about each cloud: where it is heading, how wide it is and how fast it left. A small formula, trained on past clouds, turns them into a chance.</p>
+    <p>Then it watches the clock. A cloud that should have come by now gets a lower chance every hour.</p>
+  </div>
+  <div>
+    <h2>How to read the map</h2>
+    <p>You are looking down on the solar system, with Earth at the bottom. A brighter arc has a better chance of reaching us. A dashed arc passes above or below Earth.</p>
+    <p>Distances assume each cloud arrives when the forecast expects it to.</p>
+  </div>
+</section>
+</main>
+<footer>
+  <p>This is an experiment. For official forecasts, use <a href="https://www.swpc.noaa.gov/">NOAA's Space Weather Prediction Center</a>.</p>
+  <p>Records from <a href="https://kauai.ccmc.gsfc.nasa.gov/DONKI/">NASA's DONKI database</a>. Past clouds from the <a href="https://doi.org/10.5281/zenodo.23785224">catalogue of Nedal and others (2026)</a>, CC BY 4.0.</p>
+</footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const SVG = 'http://www.w3.org/2000/svg', RAD = Math.PI / 180;
+const SUN = 46, EARTH = 236, EDGE = 292, FIRST = 5;
+const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const kept = {};
+let day = 'now', shown = null, picked = null, all = false, frame = 0;
+
+const pct = p => p < .01 ? 'under 1%' : p > .99 ? 'over 99%' : Math.round(p * 100) + '%';
+const time = (iso, withDay = true) => new Intl.DateTimeFormat('en-GB', {
+  ...(withDay ? {weekday: 'short', day: 'numeric', month: 'short'} : {}), hour: 'numeric', minute: '2-digit', hour12: true
+}).format(new Date(iso)).replace(',', '');
+const hour = iso => new Intl.DateTimeFormat('en-GB', {weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', hour12: true}).format(new Date(iso)).replace(',', '');
+const plural = (n, one, many) => n === 1 ? `${n} ${one}` : `${n} ${many}`;
+const get = async name => kept[name] ??= await fetch(`data/${name}.json`).then(r => {
+  if (!r.ok) throw new Error(`${name}: ${r.status}`);
+  return r.json();
+});
+
+function make(tag, attrs, parent) {
+  const node = document.createElementNS(SVG, tag);
+  for (const key in attrs) node.setAttribute(key, attrs[key]);
+  parent?.append(node);
+  return node;
+}
+
+// Where a cone cuts the plane Earth moves in. Null when it passes above or below.
+function reach(c) {
+  const slice = Math.cos(c.half_width * RAD) / Math.cos(c.lat * RAD);
+  return slice > 1 ? null : Math.acos(slice) / RAD;
+}
+function arc(radius, middle, half) {
+  const at = deg => [radius * Math.sin(deg * RAD), radius * Math.cos(deg * RAD)].map(v => v.toFixed(1)).join(' ');
+  return `M${at(middle - half)}A${radius} ${radius} 0 ${half > 90 ? 1 : 0} 0 ${at(middle + half)}`;
+}
+const flown = (c, now) => (now - new Date(c.launch)) / (new Date(c.expected) - new Date(c.launch));
+
+function draw() {
+  const map = $('map'), now = new Date(shown.as_of);
+  map.replaceChildren();
+  make('circle', {r: EARTH, fill: 'none', stroke: '#2A2926'}, map);
+  const layer = make('g', {}, map);
+  make('circle', {r: SUN - 12, fill: '#E2885D'}, map);
+  const moving = [];
+  for (const c of [...shown.clouds].reverse()) {
+    const far = SUN + (EARTH - SUN) * flown(c, now);
+    if (far > EDGE) continue;
+    const half = reach(c), g = make('g', {class: 'cloud', 'data-id': c.id}, layer);
+    const line = make('path', {class: 'arc', 'stroke-width': 3 + 7 * c.chance_now, 'stroke-opacity': .3 + .7 * c.chance_now}, g);
+    if (half === null) line.setAttribute('stroke-dasharray', '1 9');
+    const hit = make('path', {class: 'hit'}, g);
+    g.addEventListener('click', () => pick(c.id));
+    const place = part => {
+      const d = arc(SUN + (far - SUN) * part, c.lon, half ?? c.half_width);
+      line.setAttribute('d', d); hit.setAttribute('d', d);
+    };
+    moving.push(place);
+  }
+  make('circle', {cy: EARTH, r: 9, fill: '#F0EEE6', stroke: '#000', 'stroke-width': 4}, map);
+  make('text', {y: EARTH + 38, 'text-anchor': 'middle'}, map).textContent = 'Earth';
+  cancelAnimationFrame(frame);
+  if (still) { moving.forEach(place => place(1)); return; }
+  const start = performance.now();
+  const step = t => {
+    const part = Math.min(1, Math.max(0, (t - start) / 1400));
+    moving.forEach(place => place(1 - (1 - part) ** 3));
+    if (part < 1) frame = requestAnimationFrame(step);
+  };
+  step(start); frame = requestAnimationFrame(step);
+}
+
+function pick(id) {
+  picked = id;
+  const c = shown.clouds.find(c => c.id === id);
+  document.querySelectorAll('.cloud').forEach(g => g.classList.toggle('on', g.dataset.id === id));
+  document.querySelectorAll('#rows button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === id));
+  $('picked').textContent = c ? `${pct(c.chance_now)} chance. ${ending(c)}` : '';
+}
+
+function ending(c) {
+  if (c.came) {
+    const off = Math.round((new Date(c.came) - new Date(c.expected)) / 36e5);
+    const size = plural(Math.abs(off), 'hour', 'hours');
+    return `It came ${time(c.came)}, ${off === 0 ? 'on time' : size + (off < 0 ? ' early' : ' late')}.`;
+  }
+  if (shown.replay) return 'It never came.';
+  const now = new Date(shown.as_of);
+  if (new Date(c.latest) < now) return `It should have been here by ${hour(c.latest)}.`;
+  if (new Date(c.earliest) < now) return `If it comes, by ${hour(c.latest)}.`;
+  return `If it comes, ${hour(c.earliest)} to ${hour(c.latest)}.`;
+}
+
+function rows() {
+  const list = shown.clouds.slice(0, all ? undefined : FIRST);
+  $('rows').replaceChildren(...list.map(c => {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.dataset.id = c.id;
+    const p = document.createElement('span'), left = document.createElement('span'), end = document.createElement('span');
+    p.className = 'p'; p.textContent = c.chance_now < .01 ? '<1%' : pct(c.chance_now);
+    left.textContent = `Left the Sun ${time(c.launch)}`;
+    end.className = 'dim'; end.textContent = ending(c);
+    b.append(p, left, end); li.append(b);
+    b.addEventListener('click', () => { pick(c.id); if (innerWidth < 900) $('map').scrollIntoView({block: 'center', behavior: still ? 'auto' : 'smooth'}); });
+    return li;
+  }));
+  const hidden = shown.clouds.length - list.length;
+  $('more').hidden = hidden <= 0;
+  $('more').textContent = `Show the other ${hidden}`;
+}
+
+function words() {
+  const c = shown.clouds, likely = c.filter(x => x.chance_now >= .75), maybe = c.filter(x => x.chance_now >= .25 && x.chance_now < .75);
+  const best = c[0];
+  let head, say;
+  if (likely.length) head = likely.length === 1 ? 'One cloud will probably hit Earth.' : `${likely.length} clouds will probably hit Earth.`;
+  else if (maybe.length) head = maybe.length === 1 ? 'One cloud could go either way.' : `${maybe.length} clouds could go either way.`;
+  else head = 'Nothing is likely to hit Earth.';
+  if (!best) say = 'No cloud with a known direction left the Sun this week.';
+  else if (day === '2024-05-10') {
+    const right = likely.filter(x => x.came).length;
+    head = `It expected ${likely.length} hits. ${right === likely.length ? 'All of them came.' : right + ' came.'}`;
+    say = 'This is what it would have said about five hours before the strongest solar storm in 20 years.';
+  }
+  else if (day === '2022-05-27') {
+    head = `It was ${pct(best.chance_now)} sure. It was wrong.`;
+    say = 'Its most confident mistake in 14 years of testing. The cloud was wide and aimed straight at Earth, but no arrival was ever recorded.';
+  }
+  else say = `The Sun throws out clouds of hot gas, and most miss us. The best chance right now is ${pct(best.chance_now)}.`;
+  $('head').textContent = head; $('say').textContent = say;
+  const old = (Date.now() - new Date(shown.data_through)) / 36e5;
+  $('old').hidden = shown.replay || old < shown.stale_after_hours;
+  if (!$('old').hidden) $('old').textContent = `This forecast is old. Its newest record is from ${time(shown.data_through)}, so newer clouds are missing.`;
+  $('listhead').textContent = shown.replay ? 'What it said, and what happened' : 'Every cloud from the past week';
+  $('listsay').textContent = `As known ${time(shown.as_of)}, in your time zone.`
+    + (shown.replay ? ' It was trained only on what was known by then.' : '')
+    + (shown.without_direction ? ` Another ${plural(shown.without_direction, 'cloud', 'clouds')} had no direction recorded, so there is no forecast for ${shown.without_direction === 1 ? 'it' : 'them'}.` : '');
+}
+
+async function show(name) {
+  day = name;
+  document.querySelectorAll('.days button').forEach(b => b.setAttribute('aria-pressed', b.dataset.day === name));
+  try {
+    const data = await get(name);
+    if (day !== name) return;
+    shown = data; all = false;
+    words(); draw(); rows(); pick(shown.clouds[0]?.id);
+  } catch (error) {
+    if (day !== name) return;
+    $('head').textContent = 'The forecast could not be loaded.';
+    $('say').textContent = 'Check your connection, then choose a day above to try again.';
+    console.error(error);
+  }
+}
+
+async function trust() {
+  const s = await get('scores'), n = new Intl.NumberFormat('en-GB');
+  const years = `${new Date(s.first).getUTCFullYear()} to ${new Date(s.last).getUTCFullYear()}`;
+  $('trust1').textContent = `Mostly, yes. Tested on ${n.format(s.cmes)} clouds from ${years}, always using only what was known at the time. If it says 80%, about 8 in 10 should come.`;
+  $('bins').replaceChildren(...s.said_and_came.map(b => {
+    const row = document.createElement('div'), label = document.createElement('span'), bar = document.createElement('div');
+    row.className = 'bin'; bar.className = 'bar';
+    label.textContent = b.low === 0 ? `Under ${b.high * 100}%` : b.high === 1 ? `Over ${b.low * 100}%` : `${b.low * 100} to ${b.high * 100}%`;
+    const came = document.createElement('i'), said = document.createElement('b');
+    came.style.width = b.came * 100 + '%'; said.style.left = b.said * 100 + '%';
+    bar.setAttribute('role', 'img');
+    bar.setAttribute('aria-label', `It said ${pct(b.said)} on average and ${pct(b.came)} came, out of ${n.format(b.cmes)} clouds`);
+    bar.title = bar.getAttribute('aria-label');
+    bar.append(came, said); row.append(label, bar);
+    return row;
+  }));
+  const top = s.said_and_came.at(-1);
+  $('trust2').textContent = `It is a little too sure at the top: when it said ${pct(top.said)}, ${pct(top.came)} came. The hard ones stay hard. When the chance is between 25% and 75%, its yes or no is right only ${Math.round(s.close_calls_right * 100)}% of the time. Arrival times are off by ${Math.round(s.hours_off)} hours on average.`;
+}
+
+document.querySelectorAll('.days button').forEach(b => b.addEventListener('click', () => show(b.dataset.day)));
+$('more').addEventListener('click', () => { all = true; rows(); pick(picked); });
+show('now');
+trust().catch(error => { document.querySelector('.trust').hidden = true; console.error(error); });
+}
+</script>
+</body>
+</html>

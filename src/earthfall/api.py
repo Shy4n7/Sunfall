@@ -1,0 +1,180 @@
+"""The web API. It reads what the pipeline wrote and never trains or changes anything."""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import Annotated, Literal, cast
+
+import pandas as pd
+from fastapi import FastAPI, HTTPException, Path, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
+
+from earthfall import __version__, config, pipeline, snapshot
+from earthfall.registry import RegistryError
+from earthfall.snapshot import Scores, Snapshot
+
+KEEP_SECONDS = 60.0
+
+
+class WhatIf(BaseModel):
+    """An invented CME. The limits are the ones real records must meet."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    half_width: float = Field(ge=config.HALF_WIDTH_RANGE[0], le=config.HALF_WIDTH_RANGE[1])
+    speed: float = Field(ge=config.SPEED_RANGE[0], le=config.SPEED_RANGE[1])
+
+
+class WhatIfAnswer(BaseModel):
+    model: str
+    chance: float = Field(ge=0, le=1)
+    hours: float = Field(description="most likely travel time, if it comes at all")
+    hours_low: float
+    hours_high: float
+
+
+class ModelCard(BaseModel):
+    version: str
+    kind: str
+    made_at: datetime
+    cmes: int
+    arrivals: int
+    data_sha256: str
+    code_commit: str
+
+
+class Ready(BaseModel):
+    status: Literal["ready", "not ready"]
+    reasons: list[str]
+
+
+def _now() -> pd.Timestamp:
+    return pd.Timestamp(datetime.now(UTC).replace(tzinfo=None))
+
+
+class _Kept[T]:
+    """Holds one answer for a minute, so many visitors cost the same as one."""
+
+    def __init__(self, make: Callable[[], T]) -> None:
+        self._make = make
+        self._lock = threading.Lock()
+        self._until = 0.0
+        self._value: T | None = None
+
+    def get(self) -> T:
+        with self._lock:
+            if self._value is None or time.monotonic() >= self._until:
+                self._value = self._make()
+                self._until = time.monotonic() + KEEP_SECONDS
+            return self._value
+
+
+def create_app(
+    paths: config.Paths | None = None, clock: Callable[[], pd.Timestamp] = _now
+) -> FastAPI:
+    paths = paths or config.Paths()
+    app = FastAPI(
+        title="Earthfall",
+        version=__version__,
+        summary="Will this solar storm cloud reach Earth, and when?",
+        description="Experimental. For official forecasts, use https://www.swpc.noaa.gov/.",
+    )
+    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"])
+    kept_now = _Kept(lambda: snapshot.now(paths, clock()))
+    kept_scores = _Kept(lambda: snapshot.scores(paths))
+    kept_model = _Kept(lambda: pipeline.live_version(paths))
+
+    def keep_replay(moment: str) -> _Kept[Snapshot]:
+        return _Kept(lambda: snapshot.replay(paths, cast(pd.Timestamp, pd.Timestamp(moment))))
+
+    kept_replays = {name: keep_replay(moment) for name, moment in config.REPLAYS.items()}
+
+    @app.exception_handler(pipeline.NoLiveModelError)
+    @app.exception_handler(RegistryError)
+    @app.exception_handler(FileNotFoundError)
+    def not_ready(_: Request, error: Exception) -> JSONResponse:
+        # File paths stay out of the answer. The details are in the log.
+        pipeline.log.error("%s: %s", type(error).__name__, error)
+        return JSONResponse({"detail": "no usable model or data yet"}, status_code=503)
+
+    @app.get("/v1/forecast")
+    def get_forecast() -> Snapshot:
+        """Every recent CME that has not reached Earth yet, most likely first."""
+        return kept_now.get()
+
+    @app.get("/v1/replays")
+    def list_replays() -> list[str]:
+        """Past days that can be looked at again."""
+        return list(kept_replays)
+
+    @app.get("/v1/replays/{day}")
+    def get_replay(day: Annotated[str, Path(examples=["2024-05-10"])]) -> Snapshot:
+        """A past forecast made with only what was known then, and what happened next."""
+        if day not in kept_replays:
+            raise HTTPException(404, f"choose one of: {', '.join(kept_replays)}")
+        return kept_replays[day].get()
+
+    @app.get("/v1/scores")
+    def get_scores() -> Scores:
+        """How often forecasts like these were right."""
+        return kept_scores.get()
+
+    @app.get("/v1/model")
+    def get_model() -> ModelCard:
+        """The version that is live, and exactly what it was made from."""
+        return ModelCard.model_validate(kept_model.get().manifest)
+
+    @app.post("/v1/what-if")
+    def what_if(cloud: WhatIf) -> WhatIfAnswer:
+        """Ask the live model about an invented CME."""
+        model = kept_model.get()
+        row = pd.DataFrame([cloud.model_dump() | {"launch": clock()}])
+        hours = model.travel.predict(row)
+        low, high = model.travel.interval(hours)
+        return WhatIfAnswer(
+            model=model.name,
+            chance=round(float(model.arrival.predict(row)[0]), 4),
+            hours=round(float(hours[0]), 1),
+            hours_low=round(float(low[0]), 1),
+            hours_high=round(float(high[0]), 1),
+        )
+
+    @app.get("/health/live")
+    def is_alive() -> dict[str, str]:
+        """The program answers. A host should restart it if this fails."""
+        return {"status": "alive"}
+
+    @app.get("/health/ready")
+    def is_ready(response: Response) -> Ready:
+        """The forecast can be trusted to be current. Restarting would not fix it if not."""
+        reasons = []
+        try:
+            if kept_now.get().stale:
+                reasons.append(f"no new record for over {config.STALE_AFTER_HOURS:.0f} hours")
+        except (pipeline.NoLiveModelError, RegistryError):
+            reasons.append("no usable live model")
+        except FileNotFoundError:
+            reasons.append("no data yet")
+        response.status_code = 503 if reasons else 200
+        return Ready(status="not ready" if reasons else "ready", reasons=reasons)
+
+    @app.get("/data/{name}.json", include_in_schema=False)
+    def page_data(name: str) -> Snapshot | Scores:
+        """The page asks for the same files whether it is hosted here or as plain files."""
+        if name == "now":
+            return kept_now.get()
+        if name == "scores":
+            return kept_scores.get()
+        return get_replay(name)
+
+    if (paths.site / "index.html").exists():
+        app.mount("/", StaticFiles(directory=paths.site, html=True), name="page")
+    return app

@@ -41,6 +41,10 @@ class Paths:
     def reports(self) -> Path:
         return self.state / "reports"
 
+    @property
+    def site(self) -> Path:
+        return self.root / "site"
+
 
 # A CME that has not been linked to an arrival after this many days counts as a miss.
 # The slowest trip in the history took 6.8 days, and nine in ten arrivals are filed within
@@ -63,3 +67,15 @@ CLOSE_CALL = (0.25, 0.75)
 
 # One solar rotation. Bootstraps resample whole blocks because CMEs come in clusters.
 BLOCK_DAYS = 27
+
+# CMEs older than this are left out of a forecast. The slowest known trip took 6.8 days.
+FORECAST_DAYS = 7
+
+# About four CMEs are recorded per day, so a gap this long means the feed has stopped.
+STALE_AFTER_HOURS = 48.0
+
+# Past moments shown on the page: one it got right and one it got wrong. Times are UTC.
+REPLAYS = {
+    "2024-05-10": "2024-05-10T12:00",  # hours before the strongest storm in 20 years
+    "2022-05-27": "2022-05-27T00:00",  # the most confident false alarm of the backtest
+}

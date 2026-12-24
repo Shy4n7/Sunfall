@@ -8,8 +8,10 @@ import sys
 from datetime import UTC, date, datetime
 
 import pandas as pd
+import uvicorn
 
-from earthfall import pipeline
+from earthfall import pipeline, snapshot
+from earthfall.api import create_app
 from earthfall.config import Paths
 from earthfall.donki import DonkiClient, DonkiError
 from earthfall.models import KINDS
@@ -35,6 +37,11 @@ def _parser() -> argparse.ArgumentParser:
     predict.add_argument(
         "--as-of", type=pd.Timestamp, default=None, help="replay the data known at this UTC time"
     )
+    export = steps.add_parser("export", help="write the files the page reads")
+    export.add_argument("--as-of", type=pd.Timestamp, default=None, help="as in predict")
+    serve = steps.add_parser("serve", help="run the API and the page")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
     steps.add_parser("rollback", help="go back to the previous live version")
     steps.add_parser("status", help="show the versions and which one is live")
     return parser
@@ -64,8 +71,14 @@ def _run(args: argparse.Namespace, paths: Paths) -> int:
         print(f"{name} is {'live' if decision.ship else 'held back'}")
         return 0 if decision.ship else HELD_BACK
     elif args.step == "predict":
-        moment = args.as_of if args.as_of is not None else _now()
-        print(pipeline.predict(paths, moment).to_string(index=False, float_format="%.2f"))
+        table = pipeline.predict(paths, args.as_of or _now())
+        shown = table.drop(columns=["lat", "lon", "half_width", "speed"])
+        print(shown.to_string(index=False, float_format="%.2f"))
+    elif args.step == "export":
+        for path in snapshot.export(paths, args.as_of or _now()):
+            print(path)
+    elif args.step == "serve":
+        uvicorn.run(create_app(paths), host=args.host, port=args.port)
     elif args.step == "rollback":
         print(f"{Registry(paths.models).rollback()} is live again")
     elif args.step == "status":

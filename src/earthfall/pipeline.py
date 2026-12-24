@@ -13,8 +13,8 @@ import pandas as pd
 
 from earthfall import config, evaluate, gate
 from earthfall.donki import ENDPOINTS, DonkiClient, load_raw, save_raw
-from earthfall.models import KINDS, TravelTime, update_for_waiting
-from earthfall.registry import Registry
+from earthfall.models import KINDS, ArrivalModel, TravelTime, update_for_waiting
+from earthfall.registry import Registry, Version
 from earthfall.tables import NOT_MEASURED, Tables, as_of, from_donki, from_history, health, join
 
 log = logging.getLogger("earthfall")
@@ -24,6 +24,10 @@ GATE_YEARS = 3
 
 class UnhealthyDataError(RuntimeError):
     """The data failed its checks, so nothing was trained."""
+
+
+class NoLiveModelError(RuntimeError):
+    """Nothing has passed the gate yet, so there is nothing to forecast with."""
 
 
 def ingest(paths: config.Paths, client: DonkiClient, today: date, days: int = 45) -> list[Path]:
@@ -122,27 +126,43 @@ def promote(paths: config.Paths, name: str, frame: pd.DataFrame) -> gate.Decisio
     return decision
 
 
-def predict(paths: config.Paths, moment: pd.Timestamp, days: int = 7) -> pd.DataFrame:
-    """Forecast every CME of the last `days` that has not been linked to an arrival yet."""
+FORECAST_COLUMNS = [
+    *("cme_id", "launch", "lat", "lon", "half_width", "speed"),
+    *("chance_at_launch", "chance_now", "expected", "from", "to"),
+]
+
+
+def forecast(
+    known: pd.DataFrame, arrival: ArrivalModel, travel: TravelTime, moment: pd.Timestamp, days: int
+) -> pd.DataFrame:
+    """Chance and arrival window of every recent CME not yet linked to an arrival."""
+    recent = known["launch"] >= moment - pd.Timedelta(days=days)
+    out = known[recent & known["arrival"].isna()].reset_index(drop=True)
+    if out.empty:
+        return pd.DataFrame(columns=FORECAST_COLUMNS)
+    chance = arrival.predict(out)
+    hours = travel.predict(out)
+    low, high = travel.interval(hours)
+    flown = (moment - out["launch"]).dt.total_seconds().to_numpy() / 3600.0
+    out["chance_at_launch"] = chance
+    out["chance_now"] = update_for_waiting(chance, travel.still_coming(flown - hours))
+    for name, value in (("expected", hours), ("from", low), ("to", high)):
+        out[name] = (out["launch"] + pd.to_timedelta(value, unit="h")).dt.round("h")
+    return out[FORECAST_COLUMNS].sort_values("chance_now", ascending=False, ignore_index=True)
+
+
+def live_version(paths: config.Paths) -> Version:
     registry = Registry(paths.models)
     current = registry.live()
     if current is None:
-        raise RuntimeError("no live model: train and promote one first")
-    model = registry.load(current)
+        raise NoLiveModelError("no live model: train and promote one first")
+    return registry.load(current)
+
+
+def predict(
+    paths: config.Paths, moment: pd.Timestamp, days: int = config.FORECAST_DAYS
+) -> pd.DataFrame:
+    """Forecast with the live model and what was known at `moment`."""
+    model = live_version(paths)
     known = as_of(Tables.load(paths.clean), moment)
-    recent = known["launch"] >= moment - pd.Timedelta(days=days)
-    open_ = known[recent & known["arrival"].isna()].reset_index(drop=True)
-    columns = ["cme_id", "launch", "chance_at_launch", "chance_now", "expected", "from", "to"]
-    if open_.empty:
-        return pd.DataFrame(columns=[*columns, "model"])
-    chance = model.arrival.predict(open_)
-    hours = model.travel.predict(open_)
-    low, high = model.travel.interval(hours)
-    flown = (moment - open_["launch"]).dt.total_seconds().to_numpy() / 3600.0
-    out = open_[["cme_id", "launch"]].copy()
-    out["chance_at_launch"] = chance
-    out["chance_now"] = update_for_waiting(chance, model.travel.still_coming(flown - hours))
-    for name, value in (("expected", hours), ("from", low), ("to", high)):
-        out[name] = (open_["launch"] + pd.to_timedelta(value, unit="h")).dt.round("h")
-    out["model"] = current
-    return out.sort_values("chance_now", ascending=False, ignore_index=True)
+    return forecast(known, model.arrival, model.travel, moment, days).assign(model=model.name)

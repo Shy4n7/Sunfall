@@ -33,3 +33,17 @@ jobs:
         with:
           name: evaluation
           path: var/reports/evaluation.json
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t earthfall .
+      - name: Start it and ask it something
+        run: |
+          docker run -d --name earthfall -p 8000:8000 earthfall
+          curl --retry 20 --retry-delay 1 --retry-all-errors -fsS localhost:8000/health/live
+          curl -fsS localhost:8000/v1/replays/2024-05-10 | grep -q '"replay":true'
+          curl -fsS localhost:8000/ | grep -q '<title>Earthfall</title>'
+          docker exec earthfall id -u | grep -qx 10001

@@ -17,6 +17,8 @@ A forecast service that stays honest while it runs by itself. Anyone should be a
 | Testing the past | Walk-forward with filing times | Random split | CMEs come in clusters and labels arrive late, so a random split looks too good |
 | Uncertainty | Bootstrap over 27-day blocks | Single CMEs | Neighbours share the same Sun |
 | Timing drift | Shift by last year's median error | Train on recent years only | Keeps the shape learned from all arrivals |
+| API and page | One snapshot shape for both | A separate page backend | They cannot disagree, and the page also works as plain files |
+| Old data | Page and `/health/ready` say so | Keep showing the last forecast | An old "nothing is coming" is the most dangerous wrong answer |
 
 ## Labels arrive late
 Half of the arrivals are filed within about 6 days of launch and nine in ten within about 9. A CME without an arrival counts as a miss after 14 days. If the arrival is filed later, the next build corrects it.
@@ -28,5 +30,4 @@ Half of the arrivals are filed within about 6 days of launch and nine in ten wit
 - A saved model file is changed: it is refused, because its hash no longer fits.
 
 ## Next
-1. API and a public page.
-2. Daily runs, live scoring once labels settle, and alerts for missing data, dishonest chances and drift.
+1. Daily runs, live scoring once labels settle, and alerts for missing data, dishonest chances and drift.
