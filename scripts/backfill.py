@@ -1,4 +1,4 @@
-"""Fetch every DONKI record since 2010, one file per quarter. Safe to stop and start again.
+"""Fetch every DONKI record since 2010, one file per 59 days. Safe to stop and start again.
 
 Usage: python scripts/backfill.py <folder>   (needs NASA_API_KEY)
 """
@@ -12,7 +12,8 @@ import pandas as pd
 
 from earthfall.donki import DonkiClient, DonkiError, save_raw
 
-KINDS = ("CME", "IPS", "WSAEnlilSimulations", "GST", "FLR", "HSS")
+KINDS = ("CME", "IPS", "WSAEnlilSimulations", "GST", "HSS")
+DAYS = 59  # NASA refuses more than 60 at once
 FIRST = "2010-04-01"
 
 
@@ -21,8 +22,8 @@ def main(folder: Path) -> int:
     client = DonkiClient(attempts=6)
     today = pd.Timestamp.now("UTC").tz_localize(None).normalize()
     failed = 0
-    for begin in pd.date_range(FIRST, today, freq="QS"):
-        end = min(begin + pd.offsets.QuarterBegin(1, startingMonth=1) - pd.Timedelta(days=1), today)
+    for begin in pd.date_range(FIRST, today, freq=f"{DAYS}D"):
+        end = min(begin + pd.Timedelta(days=DAYS - 1), today)
         start, stop = f"{begin:%Y-%m-%d}", f"{end:%Y-%m-%d}"
         counts = []
         for kind in KINDS:

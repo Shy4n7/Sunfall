@@ -30,7 +30,7 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="earthfall", description=__doc__)
     steps = parser.add_subparsers(dest="step", required=True)
     ingest = steps.add_parser("ingest", help="save the latest DONKI records")
-    ingest.add_argument("--days", type=int, default=45)
+    ingest.add_argument("--days", type=int, default=45, choices=range(1, 60), metavar="1-59")
     steps.add_parser("build", help="turn raw records into clean tables")
     steps.add_parser("evaluate", help="walk forward through the past and score every model")
     train = steps.add_parser("train", help="train a version, and make it live if it passes")

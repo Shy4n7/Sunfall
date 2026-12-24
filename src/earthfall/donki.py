@@ -15,7 +15,7 @@ import httpx
 
 ENDPOINTS = ("CME", "IPS")
 # Not used by the forecast, only fetched for studies.
-OTHERS = ("WSAEnlilSimulations", "GST", "FLR", "HSS")
+OTHERS = ("WSAEnlilSimulations", "GST", "HSS")
 WITH_KEY = "https://api.nasa.gov/DONKI"
 WITHOUT_KEY = "https://kauai.ccmc.gsfc.nasa.gov/DONKI/WS/get"
 RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
