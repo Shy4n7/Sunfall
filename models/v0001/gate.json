@@ -1,0 +1,30 @@
+{
+  "ship": true,
+  "checks": [
+    {
+      "name": "data is healthy",
+      "passed": true,
+      "detail": "no problems"
+    },
+    {
+      "name": "beats the same chance for everyone",
+      "passed": true,
+      "detail": "Brier change -0.0531 [-0.0678, -0.0395]"
+    },
+    {
+      "name": "chances are honest",
+      "passed": true,
+      "detail": "calibration gap 0.020"
+    },
+    {
+      "name": "expects about the right number of arrivals",
+      "passed": true,
+      "detail": "expected over seen 0.93"
+    },
+    {
+      "name": "arrival times have not drifted",
+      "passed": true,
+      "detail": "arrivals come -0.7 h from the forecast on average"
+    }
+  ]
+}
