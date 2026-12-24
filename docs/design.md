@@ -32,4 +32,4 @@ Half of the arrivals are filed within about 6 days of launch and nine in ten wit
 - A saved model file is changed: it is refused, because its hash no longer fits.
 
 ## Next
-Compare the live record with NASA's own arrival warnings for the same CMEs.
+Decide on public hosting. The live record and the comparison with NASA fill up by themselves.

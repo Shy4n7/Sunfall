@@ -34,10 +34,26 @@ SHOCK = {
 }
 
 
-def feed(cmes=(), shocks=(), status=200):
+RUN = {
+    "modelCompletionTime": "2026-12-24T23:00Z",
+    "estimatedShockArrivalTime": "2026-12-26T12:00Z",
+    "cmeInputs": [{"CMEID": FAST["activityID"]}],
+}
+
+
+OLD_RUN = {
+    "modelCompletionTime": "2026-12-24T17:00Z",
+    "estimatedShockArrivalTime": None,
+    "cmeInputs": [{"CMEID": "2026-12-24T09:00:00-CME-001"}],
+}
+
+
+def feed(cmes=(), shocks=(), runs=(), status=200, runs_status=200):
     def answer(request):
-        body = cmes if request.url.path.endswith("CME") else shocks
-        return httpx.Response(status, json=list(body))
+        kind = request.url.path.rsplit("/", 1)[-1]
+        if kind == "WSAEnlilSimulations":
+            return httpx.Response(max(status, runs_status), json=list(runs))
+        return httpx.Response(status, json=list(cmes if kind == "CME" else shocks))
 
     http = httpx.Client(transport=httpx.MockTransport(answer))
     return DonkiClient(http, api_key="", sleep=lambda _: None)
@@ -54,11 +70,12 @@ def test_a_cloud_from_launch_to_outcome(home, monkeypatch):
     (home.root / "site").mkdir()
     monkeypatch.setattr("earthfall.registry.datetime", FixedClock)
 
-    first = daily.run(home, feed(), NOW)
+    first = daily.run(home, feed(runs=[OLD_RUN]), NOW)
     assert first.retrained
     assert Registry(home.models).live() == "v0001"
 
-    second = daily.run(home, feed([FAST]), NOW + pd.Timedelta(hours=6))
+    second = daily.run(home, feed([FAST], runs=[RUN]), NOW + pd.Timedelta(hours=6))
+    assert second.shown.clouds[0].nasa.arrival.hour == 12
     assert not second.retrained  # a week has not passed
     assert second.shown.clouds[0].id == FAST["activityID"]
     assert second.shown.clouds[0].chance_now > 0.9
@@ -71,6 +88,18 @@ def test_a_cloud_from_launch_to_outcome(home, monkeypatch):
     assert (shown["settled"], shown["came"], shown["unannounced"]) == (1, 1, 0)
     assert shown["hours_off"] < 24
     assert record.read(home.log)["made_at"].nunique() == 3
+    duel = json.loads((home.site / "data" / "nasa.json").read_text())
+    assert (duel["both"], duel["came"], duel["earthfall"]["warned"]) == (1, 1, 1)
+    assert duel["nasa"]["warned_and_came"] == 1
+
+
+def test_nasa_runs_failing_does_not_stop_the_forecast(home, monkeypatch):
+    (home.root / "site").mkdir()
+    monkeypatch.setattr("earthfall.registry.datetime", FixedClock)
+    done = daily.run(home, feed(runs_status=503), NOW)
+    assert done.shown.clouds
+    assert done.alarms == []
+    assert not (home.site / "data" / "nasa.json").exists()
 
 
 def test_a_dead_feed_rings_after_a_day_and_keeps_the_forecast(home, monkeypatch):

@@ -50,6 +50,10 @@ class Paths:
         return self.state / "forecasts"
 
     @property
+    def nasa_log(self) -> Path:
+        return self.state / "nasa"
+
+    @property
     def alarms(self) -> Path:
         return self.state / "alarms.json"
 

@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from earthfall import __version__, config, pipeline, record, snapshot
+from earthfall.nasa import Duel
 from earthfall.record import LiveRecord
 from earthfall.registry import RegistryError
 from earthfall.snapshot import Scores, Snapshot
@@ -95,6 +96,7 @@ def create_app(
     kept_record = _Kept(
         lambda: record.summary(record.read(paths.log), as_of(Tables.load(paths.clean), clock()))
     )
+    kept_duel = _Kept(lambda: record.duel(paths, as_of(Tables.load(paths.clean), clock())))
     kept_model = _Kept(lambda: pipeline.live_version(paths))
 
     def keep_replay(moment: str) -> _Kept[Snapshot]:
@@ -139,6 +141,14 @@ def create_app(
             raise HTTPException(404, "no forecast has been written down yet")
         return kept_record.get()
 
+    @app.get("/v1/nasa")
+    def get_duel() -> Duel:
+        """Earthfall against NASA's own model on the same new CMEs."""
+        duel = kept_duel.get()
+        if duel is None:
+            raise HTTPException(404, "nothing to compare yet")
+        return duel
+
     @app.get("/v1/model")
     def get_model() -> ModelCard:
         """The version that is live, and exactly what it was made from."""
@@ -179,7 +189,7 @@ def create_app(
         return Ready(status="not ready" if reasons else "ready", reasons=reasons)
 
     @app.get("/data/{name}.json", include_in_schema=False)
-    def page_data(name: str) -> Snapshot | Scores | LiveRecord:
+    def page_data(name: str) -> Snapshot | Scores | LiveRecord | Duel:
         """The page asks for the same files whether it is hosted here or as plain files."""
         if name == "now":
             return kept_now.get()
@@ -187,6 +197,8 @@ def create_app(
             return kept_scores.get()
         if name == "record":
             return get_record()
+        if name == "nasa":
+            return get_duel()
         return get_replay(name)
 
     if (paths.site / "index.html").exists():

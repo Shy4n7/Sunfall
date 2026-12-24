@@ -100,6 +100,7 @@ def test_model_card_matches_the_live_version(client):
 
 def test_no_record_before_the_first_run(client):
     assert client.get("/v1/record").status_code == 404
+    assert client.get("/v1/nasa").status_code == 404
 
 
 def test_ready_only_while_records_are_read(client, ready):

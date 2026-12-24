@@ -49,6 +49,19 @@ def ingest(paths: config.Paths, client: DonkiClient, now: pd.Timestamp, days: in
     return saved
 
 
+def ingest_extra(
+    paths: config.Paths, client: DonkiClient, now: pd.Timestamp, endpoint: str, days: int = 45
+) -> int:
+    """Save new records the forecast does not need, so a failure here must not stop it."""
+    start, end = f"{now - pd.Timedelta(days=days):%Y-%m-%d}", f"{now:%Y-%m-%d}"
+    seen = {_text(row) for row in load_raw([paths.seed, paths.raw], endpoint)}
+    fresh = [row for row in client.fetch(endpoint, start, end) if _text(row) not in seen]
+    if fresh:
+        save_raw(paths.raw, endpoint, start, end, fresh)
+    log.info("%s: %d new or edited", endpoint, len(fresh))
+    return len(fresh)
+
+
 def _text(row: dict[str, Any]) -> str:
     return json.dumps(row, sort_keys=True)
 

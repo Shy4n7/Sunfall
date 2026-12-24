@@ -10,11 +10,19 @@ from typing import Any
 import pandas as pd
 from pydantic import AwareDatetime, BaseModel, Field
 
-from earthfall import config, pipeline
+from earthfall import config, nasa, pipeline
+from earthfall.donki import load_raw
 from earthfall.models import Formula, TravelTime
 from earthfall.tables import Tables, as_of
 
 SAID_EDGES = (0.0, 0.10, 0.25, 0.50, 0.75, 0.90, 1.0)
+
+
+class NasaSays(BaseModel):
+    """The first run of NASA's WSA-ENLIL+Cone model for one CME."""
+
+    finished: AwareDatetime
+    arrival: AwareDatetime | None = Field(description="missing when it says the CME misses Earth")
 
 
 class Cloud(BaseModel):
@@ -32,6 +40,7 @@ class Cloud(BaseModel):
     earliest: AwareDatetime = Field(description="80% of arrivals fall between these two")
     latest: AwareDatetime
     came: AwareDatetime | None = Field(None, description="replays only: when it reached Earth")
+    nasa: NasaSays | None = Field(None, description="missing when NASA has not modelled it alone")
 
 
 class Snapshot(BaseModel):
@@ -56,7 +65,20 @@ def _utc(value: Any) -> datetime:
     return pd.Timestamp(value).tz_localize("UTC").to_pydatetime()
 
 
-def _clouds(table: pd.DataFrame, came: dict[str, pd.Timestamp]) -> list[Cloud]:
+def nasa_says(paths: config.Paths, moment: pd.Timestamp) -> dict[str, NasaSays]:
+    runs = nasa.first_runs(load_raw([paths.seed, paths.raw], nasa.ENDPOINT), moment)
+    return {
+        row["cme_id"]: NasaSays(
+            finished=_utc(row["finished"]),
+            arrival=None if pd.isna(row["arrival"]) else _utc(row["arrival"]),
+        )
+        for row in runs.to_dict("records")
+    }
+
+
+def _clouds(
+    table: pd.DataFrame, came: dict[str, pd.Timestamp], says: dict[str, NasaSays] | None = None
+) -> list[Cloud]:
     return [
         Cloud(
             id=row["cme_id"],
@@ -71,6 +93,7 @@ def _clouds(table: pd.DataFrame, came: dict[str, pd.Timestamp]) -> list[Cloud]:
             earliest=_utc(row["from"]),
             latest=_utc(row["to"]),
             came=_utc(came[row["cme_id"]]) if row["cme_id"] in came else None,
+            nasa=(says or {}).get(row["cme_id"]),
         )
         for row in table.to_dict("records")
     ]
@@ -100,7 +123,7 @@ def now(paths: config.Paths, moment: pd.Timestamp, days: int = config.FORECAST_D
         replay=False,
         model=model.name,
         arrivals_learned_from=model.manifest["arrivals"],
-        clouds=_clouds(table, {}),
+        clouds=_clouds(table, {}, nasa_says(paths, moment)),
         without_direction=_without_direction(tables, moment, days),
     )
 

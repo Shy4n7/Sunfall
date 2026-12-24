@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 from pydantic import AwareDatetime, BaseModel, Field
 
-from earthfall import config
+from earthfall import config, nasa
 from earthfall.snapshot import Snapshot
 
 
@@ -88,9 +88,16 @@ def outcomes(log: pd.DataFrame, known: pd.DataFrame) -> pd.DataFrame:
     return joined
 
 
+def duel(paths: config.Paths, known: pd.DataFrame) -> nasa.Duel | None:
+    ours, theirs = read(paths.log), nasa.read(paths.nasa_log)
+    return None if ours.empty or theirs.empty else nasa.compare(ours, theirs, known)
+
+
 def export(paths: config.Paths, known: pd.DataFrame) -> Path:
     path = paths.site / "data" / "record.json"
     path.write_text(summary(read(paths.log), known).model_dump_json(indent=1) + "\n")
+    if against := duel(paths, known):
+        (path.parent / "nasa.json").write_text(against.model_dump_json(indent=1) + "\n")
     return path
 
 

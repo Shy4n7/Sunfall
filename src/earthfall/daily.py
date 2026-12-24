@@ -7,8 +7,8 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from earthfall import config, monitor, pipeline, record, snapshot
-from earthfall.donki import DonkiClient, DonkiError
+from earthfall import config, monitor, nasa, pipeline, record, snapshot
+from earthfall.donki import DonkiClient, DonkiError, load_raw
 from earthfall.monitor import Alarm
 from earthfall.registry import Registry
 from earthfall.tables import Tables, as_of, health
@@ -101,6 +101,10 @@ def run(paths: config.Paths, client: DonkiClient, now: pd.Timestamp) -> Done:
     except DonkiError as error:
         # One bad hour at NASA is normal. The feed alarm rings if it lasts.
         log.warning("could not read the feed: %s", error)
+    try:
+        pipeline.ingest_extra(paths, client, now, nasa.ENDPOINT)
+    except DonkiError as error:
+        log.warning("could not read NASA's model runs: %s", error)
     tables = pipeline.build(paths)
     try:
         retrained = retrain(paths, now)
@@ -109,6 +113,8 @@ def run(paths: config.Paths, client: DonkiClient, now: pd.Timestamp) -> Done:
         retrained = False
     shown = snapshot.now(paths, now)
     record.write(paths.log, shown)
+    runs = nasa.first_runs(load_raw([paths.seed, paths.raw], nasa.ENDPOINT), now)
+    nasa.write(paths.nasa_log, runs, now)
     alarms = check(paths, tables, now)
     monitor.save(paths.alarms, alarms)
     snapshot.export(paths, now)

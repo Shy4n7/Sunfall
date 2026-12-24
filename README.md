@@ -55,6 +55,7 @@ published history (2010 to July 2026) ────┘         │               
 | `GET /v1/replays/2024-05-10` | A past forecast made with only what was known then, and what happened |
 | `GET /v1/scores` | How often forecasts like these were right |
 | `GET /v1/record` | How the forecasts given so far turned out |
+| `GET /v1/nasa` | Earthfall against NASA's own model on the same new CMEs |
 | `GET /v1/model` | The live version and the hash of the data it learned from |
 | `POST /v1/what-if` | The chance of an invented CME |
 | `GET /health/ready` | 503 when the records were not read for 24 hours, or no model is live |
@@ -71,6 +72,7 @@ docker build -t earthfall . && docker run --rm -p 8000:8000 earthfall
 
 - **Everything it writes goes to the `state` branch**, one commit per run. So every forecast has a time on it, given before the outcome was known.
 - **Only the first forecast of each CME counts** in the live record. Later, wiser ones do not improve it. CMEs already flying when the log began are left out.
+- **NASA's own model is logged beside it**, and the two are scored on the same new CMEs. The rules were written first, and no winner is named before 30 arrivals: [docs/nasa.md](docs/nasa.md).
 - **Alarms become GitHub issues**, and close by themselves. Each was tried on 12 years of past data and against planted faults: [docs/alarms.md](docs/alarms.md).
 
 ## The gate

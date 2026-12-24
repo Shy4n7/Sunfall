@@ -94,7 +94,7 @@ header a{min-height:44px;display:inline-flex;align-items:center}
 .key{display:flex;flex-wrap:wrap;gap:4px 26px;color:var(--dim)}
 .key i,.key b{display:inline-block;vertical-align:middle;margin-right:10px}
 .key i{width:26px;height:12px;background:var(--w)}.key b{width:2px;height:20px;background:var(--o)}
-#live{margin-top:72px}
+#live,#duel{margin-top:72px}
 .how{display:grid;gap:44px;padding-top:96px;padding-bottom:96px}
 .how p{margin-top:14px}
 @media(min-width:900px){.how{grid-template-columns:1fr 1fr;column-gap:6vw}}
@@ -111,6 +111,11 @@ footer p+p{margin-top:12px}
     <h2>Its record since it went live</h2>
     <p id="live1"></p>
     <p class="dim">Every forecast is written down before anyone knows the outcome, and never changed afterwards.</p>
+  </div>
+  <div id="duel" hidden>
+    <h2>Against NASA's own model</h2>
+    <p id="duel1"></p>
+    <p class="dim">NASA runs a physics model called WSA-ENLIL+Cone on new clouds. Both forecasts are logged before the outcome, and the rules were fixed on 25 December 2026.</p>
   </div>
 </section>
 
@@ -209,7 +214,7 @@ function pick(id) {
   const c = shown.clouds.find(c => c.id === id);
   document.querySelectorAll('.cloud').forEach(g => g.classList.toggle('on', g.dataset.id === id));
   document.querySelectorAll('#rows button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === id));
-  $('picked').textContent = c ? `${pct(c.chance_now)} chance. ${ending(c)}` : '';
+  $('picked').textContent = c ? `${pct(c.chance_now)} chance. ${ending(c)}${nasa(c)}` : '';
 }
 
 function ending(c) {
@@ -224,6 +229,10 @@ function ending(c) {
   if (new Date(c.earliest) < now) return `If it comes, by ${hour(c.latest)}.`;
   return `If it comes, ${hour(c.earliest)} to ${hour(c.latest)}.`;
 }
+function nasa(c) {
+  if (shown.replay || !c.nasa) return '';
+  return c.nasa.arrival ? ` NASA's model says it comes ${hour(c.nasa.arrival)}.` : " NASA's model says it misses.";
+}
 
 function rows() {
   const list = shown.clouds.slice(0, all ? undefined : FIRST);
@@ -233,7 +242,7 @@ function rows() {
     const p = document.createElement('span'), left = document.createElement('span'), end = document.createElement('span');
     p.className = 'p'; p.textContent = c.chance_now < .01 ? '<1%' : pct(c.chance_now);
     left.textContent = `Left the Sun ${time(c.launch)}`;
-    end.className = 'dim'; end.textContent = ending(c);
+    end.className = 'dim'; end.textContent = ending(c) + nasa(c);
     b.append(p, left, end); li.append(b);
     b.addEventListener('click', () => { pick(c.id); if (innerWidth < 900) $('map').scrollIntoView({block: 'center', behavior: still ? 'auto' : 'smooth'}); });
     return li;
@@ -322,9 +331,23 @@ async function live() {
   $('live1').textContent = text; $('live').hidden = false;
 }
 
+async function duel() {
+  const d = await get('nasa'), us = d.earthfall, them = d.nasa;
+  let text;
+  if (!d.both) text = 'The comparison has started. No new cloud has both forecasts yet.';
+  else if (d.came < d.arrivals_needed) text = `${plural(d.both, 'new cloud has', 'new clouds have')} both forecasts, and ${d.came} of them reached Earth. No winner is named until ${d.arrivals_needed} have.`;
+  else {
+    const best = d.brier_high < 0 ? 'Earthfall is ahead' : d.brier_low > 0 ? "NASA's model is ahead" : 'It is a tie so far';
+    text = `${best}, on ${d.settled} clouds of which ${d.came} came. Scores, lower is better: Earthfall ${us.brier.toFixed(3)}, NASA's model ${them.brier.toFixed(3)}.`;
+    if (us.hours_off !== null) text += ` Arrival times were off by ${Math.round(us.hours_off)} and ${Math.round(them.hours_off)} hours.`;
+  }
+  $('duel1').textContent = text; $('duel').hidden = false;
+}
+
 document.querySelectorAll('.days button').forEach(b => b.addEventListener('click', () => show(b.dataset.day)));
 $('more').addEventListener('click', () => { all = true; rows(); pick(picked); });
 show('now');
+duel().catch(() => {});
 live().catch(() => {}); // a copy that never ran by itself has no record
 trust().catch(error => { document.querySelector('.trust').hidden = true; console.error(error); });
 }
