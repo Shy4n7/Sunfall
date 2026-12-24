@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from earthfall.tables import NOT_MEASURED, Tables, as_of, from_donki, health
+from sunfall.tables import NOT_MEASURED, Tables, as_of, from_donki, health
 
 
 def look(**changes):

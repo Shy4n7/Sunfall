@@ -8,13 +8,13 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from earthfall import config, control, monitor, nasa, pipeline, record, snapshot
-from earthfall.donki import DonkiClient, DonkiError, load_raw
-from earthfall.monitor import Alarm, Gauge
-from earthfall.registry import Registry
-from earthfall.tables import MAX_BROKEN, Tables, as_of, broken_share, health
+from sunfall import config, control, monitor, nasa, pipeline, record, snapshot
+from sunfall.donki import DonkiClient, DonkiError, load_raw
+from sunfall.monitor import Alarm, Gauge
+from sunfall.registry import Registry
+from sunfall.tables import MAX_BROKEN, Tables, as_of, broken_share, health
 
-log = logging.getLogger("earthfall")
+log = logging.getLogger("sunfall")
 
 
 @dataclass(frozen=True)

@@ -15,8 +15,8 @@ from typing import Any
 import pandas as pd
 import sklearn
 
-from earthfall import __version__
-from earthfall.models import KINDS, ArrivalModel, TravelTime
+from sunfall import __version__
+from sunfall.models import KINDS, ArrivalModel, TravelTime
 
 
 class RegistryError(RuntimeError):

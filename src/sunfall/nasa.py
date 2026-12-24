@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 from pydantic import AwareDatetime, BaseModel, Field
 
-from earthfall import config
+from sunfall import config
 
 ENDPOINT = "WSAEnlilSimulations"
 
@@ -18,7 +18,7 @@ YES_CAME = 0.49
 NO_CAME = 0.01
 ARRIVALS_NEEDED = 30
 
-COLUMNS = ["cme_id", "finished", "arrival"]
+COLUMNS = ["cme_id", "finished", "arrival", "glancing"]
 
 
 def _utc(text: str | None) -> Any:
@@ -28,14 +28,17 @@ def _utc(text: str | None) -> Any:
 def first_runs(runs: list[dict[str, Any]], moment: pd.Timestamp) -> pd.DataFrame:
     """The first run of each CME that was modelled alone, among those finished by `moment`.
 
-    `arrival` is missing when the run says the CME misses Earth.
+    `arrival` is missing when the run says the CME misses Earth. `glancing` means that only its
+    edge is expected here: since 2010 those came 37% of the time, against 70% for direct hits.
     """
     rows = []
     for run in runs:
         ids = [c.get("CMEID") or c.get("cmeid") for c in run.get("cmeInputs") or []]
         finished = _utc(run.get("modelCompletionTime"))
         if len(ids) == 1 and ids[0] and pd.notna(finished) and finished <= moment:
-            rows.append((ids[0], finished, _utc(run.get("estimatedShockArrivalTime"))))
+            arrival = _utc(run.get("estimatedShockArrivalTime"))
+            glancing = pd.notna(arrival) and bool(run.get("isEarthGB"))
+            rows.append((ids[0], finished, arrival, glancing))
     table = pd.DataFrame(rows, columns=COLUMNS)
     for name in ("finished", "arrival"):
         table[name] = pd.to_datetime(table[name]).astype("datetime64[ns]")
@@ -50,6 +53,7 @@ class Line(BaseModel):
     id: str
     finished: AwareDatetime
     arrival: AwareDatetime | None
+    glancing: bool | None = Field(None, description="missing on the first lines of the log")
 
 
 def _aware(value: Any) -> Any:
@@ -79,13 +83,14 @@ def write(folder: Path, runs: pd.DataFrame, moment: pd.Timestamp) -> int:
                 id=row["cme_id"],
                 finished=_aware(row["finished"]),
                 arrival=_aware(row["arrival"]),
+                glancing=bool(row["glancing"]),
             )
             out.write(line.model_dump_json() + "\n")
     return len(new)
 
 
 class Side(BaseModel):
-    warned: int = Field(description="said it would come (Earthfall: a chance of 50% or more)")
+    warned: int = Field(description="said it would come (Sunfall: a chance of 50% or more)")
     warned_and_came: int
     brier: float | None = Field(
         default=None, description="lower is better; only once enough arrived"
@@ -102,10 +107,10 @@ class Duel(BaseModel):
     settled: int
     came: int
     arrivals_needed: int = ARRIVALS_NEEDED
-    earthfall: Side
+    sunfall: Side
     nasa: Side
     brier_change: float | None = Field(
-        default=None, description="Earthfall minus NASA; below zero is ours"
+        default=None, description="Sunfall minus NASA; below zero is ours"
     )
     brier_low: float | None = None
     brier_high: float | None = None
@@ -159,14 +164,14 @@ def compare(ours: pd.DataFrame, theirs: pd.DataFrame, known: pd.DataFrame) -> Du
         both=len(table),
         settled=len(done),
         came=int(came.sum()),
-        earthfall=side("ours", table["made_at"]),
+        sunfall=side("ours", table["made_at"]),
         nasa=side("nasa", table["finished"]),
     )
     if not duel.decided:
         return duel
     nasa_chance = np.where(yes["nasa"], YES_CAME, NO_CAME)
     ours_miss, nasa_miss = (done["chance"].to_numpy() - came) ** 2, (nasa_chance - came) ** 2
-    duel.earthfall.brier = round(float(ours_miss.mean()), 4)
+    duel.sunfall.brier = round(float(ours_miss.mean()), 4)
     duel.nasa.brier = round(float(nasa_miss.mean()), 4)
     duel.brier_change = round(float((ours_miss - nasa_miss).mean()), 4)
     duel.brier_low, duel.brier_high = _block_range(ours_miss - nasa_miss, done["launch"])
@@ -177,6 +182,6 @@ def compare(ours: pd.DataFrame, theirs: pd.DataFrame, known: pd.DataFrame) -> Du
         }
     ).dropna()
     if len(errors):
-        duel.earthfall.hours_off = round(float(errors["ours"].mean()), 1)
+        duel.sunfall.hours_off = round(float(errors["ours"].mean()), 1)
         duel.nasa.hours_off = round(float(errors["nasa"].mean()), 1)
     return duel

@@ -4,8 +4,8 @@ import re
 import pandas as pd
 import pytest
 
-from earthfall import config, control, daily, monitor, pipeline
-from earthfall.registry import Registry
+from sunfall import config, control, daily, monitor, pipeline
+from sunfall.registry import Registry
 
 from .conftest import ROOT
 

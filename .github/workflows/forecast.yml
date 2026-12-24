@@ -32,7 +32,7 @@ jobs:
       - name: Collect, forecast, write down, check
         env:
           NASA_API_KEY: ${{ secrets.NASA_API_KEY }}
-        run: uv run --no-sync earthfall run | tee -a "$GITHUB_STEP_SUMMARY"
+        run: uv run --no-sync sunfall run | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
       - name: Keep what this run wrote
         if: always()
@@ -46,7 +46,7 @@ jobs:
       - name: Tell the owner
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: uv run --no-sync earthfall notify
+        run: uv run --no-sync sunfall notify
       - uses: actions/upload-artifact@v4
         with:
           name: page

@@ -10,10 +10,10 @@ from typing import Any
 import pandas as pd
 from pydantic import AwareDatetime, BaseModel, Field
 
-from earthfall import config, nasa, pipeline
-from earthfall.donki import load_raw
-from earthfall.models import Formula, TravelTime
-from earthfall.tables import Tables, as_of
+from sunfall import config, nasa, pipeline
+from sunfall.donki import load_raw
+from sunfall.models import Formula, TravelTime
+from sunfall.tables import Tables, as_of
 
 SAID_EDGES = (0.0, 0.10, 0.25, 0.50, 0.75, 0.90, 1.0)
 
@@ -23,6 +23,7 @@ class NasaSays(BaseModel):
 
     finished: AwareDatetime
     arrival: AwareDatetime | None = Field(description="missing when it says the CME misses Earth")
+    glancing: bool = Field(False, description="only the edge of the CME is expected at Earth")
 
 
 class Cloud(BaseModel):
@@ -71,6 +72,7 @@ def nasa_says(paths: config.Paths, moment: pd.Timestamp) -> dict[str, NasaSays]:
         row["cme_id"]: NasaSays(
             finished=_utc(row["finished"]),
             arrival=None if pd.isna(row["arrival"]) else _utc(row["arrival"]),
+            glancing=bool(row["glancing"]),
         )
         for row in runs.to_dict("records")
     }

@@ -10,11 +10,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from earthfall.config import LABEL_MATURITY_DAYS, Paths
-from earthfall.donki import load_raw
-from earthfall.evaluate import paired_change, score
-from earthfall.models import Formula, TravelTime
-from earthfall.tables import Tables, as_of, from_donki, from_history
+from sunfall.config import LABEL_MATURITY_DAYS, Paths
+from sunfall.donki import load_raw
+from sunfall.evaluate import paired_change, score
+from sunfall.models import Formula, TravelTime
+from sunfall.tables import Tables, as_of, from_donki, from_history
 
 FOREVER = pd.Timestamp.max.floor("D")
 

@@ -2,8 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from earthfall.evaluate import calibration_gap, paired_change, score
-from earthfall.gate import decide
+from sunfall.evaluate import calibration_gap, paired_change, score
+from sunfall.gate import decide
 
 
 @pytest.fixture

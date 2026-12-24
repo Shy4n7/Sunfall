@@ -7,9 +7,9 @@ from typing import Any
 
 import httpx
 
-from earthfall.monitor import Alarm
+from sunfall.monitor import Alarm
 
-log = logging.getLogger("earthfall")
+log = logging.getLogger("sunfall")
 LABEL = "alarm"
 API = "https://api.github.com"
 

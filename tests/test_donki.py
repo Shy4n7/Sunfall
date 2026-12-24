@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from earthfall.donki import DonkiClient, DonkiError, load_raw, save_raw
+from sunfall.donki import DonkiClient, DonkiError, load_raw, save_raw
 
 
 def client(*answers, key=""):

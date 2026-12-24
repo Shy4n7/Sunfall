@@ -13,11 +13,11 @@ import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from test import FOREVER, compare
 
-from earthfall import monitor
-from earthfall.config import LABEL_MATURITY_DAYS, Paths
-from earthfall.donki import load_raw
-from earthfall.models import Formula, TravelTime
-from earthfall.tables import as_of, from_donki, from_history
+from sunfall import monitor
+from sunfall.config import LABEL_MATURITY_DAYS, Paths
+from sunfall.donki import load_raw
+from sunfall.models import Formula, TravelTime
+from sunfall.tables import as_of, from_donki, from_history
 
 
 def log_odds(chance: np.ndarray) -> np.ndarray:

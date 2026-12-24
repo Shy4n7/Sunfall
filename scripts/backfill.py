@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from earthfall.donki import DonkiClient, DonkiError, save_raw
+from sunfall.donki import DonkiClient, DonkiError, save_raw
 
 KINDS = ("CME", "IPS", "WSAEnlilSimulations", "GST", "HSS")
 DAYS = 59  # NASA refuses more than 60 at once

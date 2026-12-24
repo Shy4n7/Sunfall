@@ -14,8 +14,8 @@ import numpy as np
 import pandas as pd
 from pydantic import AwareDatetime, BaseModel, Field
 
-from earthfall import monitor
-from earthfall.monitor import Gauge
+from sunfall import monitor
+from sunfall.monitor import Gauge
 
 KEEP_DAYS = 7
 TRACE = 160

@@ -2,13 +2,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from earthfall import nasa
+from sunfall import nasa
 
 T = pd.Timestamp
 
 
-def run(finished, arrival, *ids):
+def run(finished, arrival, *ids, glancing=False):
     return {
+        "isEarthGB": glancing,
         "modelCompletionTime": finished,
         "estimatedShockArrivalTime": arrival,
         "cmeInputs": [{"CMEID": i} for i in ids],
@@ -27,6 +28,16 @@ def test_takes_the_first_run_of_a_cloud_modelled_alone():
     assert got["cme_id"].tolist() == ["a"]
     assert got["arrival"][0] == T("2027-01-05")
     assert nasa.first_runs([], T("2027-01-03")).empty
+
+
+def test_a_graze_is_not_told_as_a_direct_hit():
+    runs = [
+        run("2027-01-02T05:00Z", "2027-01-05T00:00Z", "edge", glancing=True),
+        run("2027-01-02T05:00Z", "2027-01-05T00:00Z", "direct"),
+        run("2027-01-02T05:00Z", None, "miss", glancing=True),
+    ]
+    got = nasa.first_runs(runs, T("2027-01-03")).set_index("cme_id")["glancing"]
+    assert got.to_dict() == {"edge": True, "direct": False, "miss": False}
 
 
 def test_what_nasa_said_first_is_never_rewritten(tmp_path):
@@ -70,7 +81,7 @@ def test_no_winner_before_enough_arrivals():
     duel = nasa.compare(*logs(100, 10, 0.9))
     assert (duel.both, duel.settled, duel.came, duel.decided) == (100, 100, 10, False)
     assert duel.brier_change is None
-    assert duel.earthfall.brier is None
+    assert duel.sunfall.brier is None
     assert duel.nasa.ready_after_hours == 9.0
 
 
@@ -80,7 +91,7 @@ def test_names_the_better_side_once_there_are_enough(skill, ours_wins):
     assert duel.decided
     assert (duel.brier_high < 0) == ours_wins
     assert (duel.brier_low > 0) != ours_wins
-    assert (duel.earthfall.hours_off, duel.nasa.hours_off) == (10.0, 4.0)
+    assert (duel.sunfall.hours_off, duel.nasa.hours_off) == (10.0, 4.0)
 
 
 def test_clouds_already_flying_and_unmodelled_ones_are_left_out():

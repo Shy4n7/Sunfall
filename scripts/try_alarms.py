@@ -1,6 +1,6 @@
 """Tries every alarm on the past, first as it was, then with faults planted on purpose.
 
-Usage: python scripts/try_alarms.py   (after `earthfall build` and `earthfall evaluate`)
+Usage: python scripts/try_alarms.py   (after `sunfall build` and `sunfall evaluate`)
 Prints the numbers in docs/alarms.md.
 """
 
@@ -8,11 +8,11 @@ from collections.abc import Callable
 
 import pandas as pd
 
-from earthfall import monitor
-from earthfall.config import LABEL_MATURITY_DAYS, Paths
-from earthfall.evaluate import walk_forward
-from earthfall.models import Formula
-from earthfall.tables import Tables
+from sunfall import monitor
+from sunfall.config import LABEL_MATURITY_DAYS, Paths
+from sunfall.evaluate import walk_forward
+from sunfall.models import Formula
+from sunfall.tables import Tables
 
 FAULT_BEGINS = [f"{year}-{month:02d}-01" for year in range(2014, 2026) for month in (1, 7)]
 WEEKS_WATCHED = 26

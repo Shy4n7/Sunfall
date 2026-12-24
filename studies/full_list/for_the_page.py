@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from earthfall.config import Paths
-from earthfall.evaluate import score
-from earthfall.snapshot import Scores, said_and_came
+from sunfall.config import Paths
+from sunfall.evaluate import score
+from sunfall.snapshot import Scores, said_and_came
 
 
 def main() -> None:

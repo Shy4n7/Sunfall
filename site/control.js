@@ -1,4 +1,4 @@
-// The Earthfall control room. It reads the same files as the other page and, when the API is
+// The Sunfall control room. It reads the same files as the other page and, when the API is
 // running, the API itself. Drills use readings made by the real alarm code on broken data.
 {
 const $ = id => document.getElementById(id);
@@ -13,7 +13,7 @@ const wait = ms => { const h = Math.round(ms / HOUR), d = Math.floor(h / 24); re
 const pct = p => p < .01 ? '<1%' : Math.round(p * 100) + '%';
 const plural = (n, one, many) => n === 1 ? `${n} ${one}` : `${n.toLocaleString('en-GB')} ${many}`;
 const fmt = options => { const f = new Intl.DateTimeFormat('en-GB', options); return t => f.format(new Date(t)); };
-const clock12 = fmt({weekday: 'long', hour: 'numeric', hour12: true});
+const clock12 = fmt({weekday: 'long', hour: 'numeric', hour12: true}), day12 = fmt({weekday: 'short', hour: 'numeric', hour12: true});
 const hms = fmt({hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false});
 const hm = fmt({hour: '2-digit', minute: '2-digit', hour12: false});
 const dayName = fmt({weekday: 'long', day: 'numeric', month: 'long'});
@@ -45,7 +45,7 @@ function history() {
   const lines = [];
   for (const c of sky.clouds) {
     lines.push([c.launch, `The Sun threw out a cloud, moving ${Math.round(c.speed)} km every second`]);
-    if (c.nasa) lines.push([c.nasa.finished, `NASA's computer says the cloud from ${left(c.launch)} ${c.nasa.arrival ? 'will hit us' : 'will miss us'}`]);
+    if (c.nasa) lines.push([c.nasa.finished, `NASA's computer says the cloud from ${left(c.launch)} ${!c.nasa.arrival ? 'will miss us' : c.nasa.glancing ? 'might graze us' : 'will hit us'}`]);
   }
   for (const v of room.versions) lines.push([v.made_at, v.shipped ? 'It learned from the newest data and passed its exam' : 'It learned from the newest data but failed its exam, so the old version stays']);
   for (const r of room.runs) {
@@ -77,8 +77,8 @@ function board() {
     const li = el('li'), b = el('button'), first = el('span'), when = el('span');
     b.type = 'button'; c.when = el('small'); c.button = b;
     first.append(el('b', pct(c.chance_now)), el('small', inWords(c.chance_now).toLowerCase()));
-    when.append(clock12(c.expected), c.when);
-    b.append(first, when, el('span', c.nasa ? (c.nasa.arrival ? 'It hits' : 'It misses') : 'No word yet', c.nasa?.arrival ? 'hit' : 'miss'));
+    when.append(day12(c.expected), c.when);
+    b.append(first, when, el('span', !c.nasa ? 'No word yet' : !c.nasa.arrival ? 'It misses' : c.nasa.glancing ? 'Might graze us' : 'It hits', !c.nasa?.arrival ? 'miss' : c.nasa.glancing ? 'edge' : 'hit'));
     b.addEventListener('click', () => pick(c, true)); li.append(b);
     return li;
   }));
@@ -408,7 +408,7 @@ const HELP = {
       const c = subject(), s = scores.on_nasas_list ?? scores, days = (new Date(c.expected) - new Date(c.launch)) / 24 / HOUR;
       return {head: 'What is an arrival?', text: `It is the moment a cloud reaches Earth, if it is coming our way at all. Light makes the trip in 8 minutes. This cloud needs about ${days.toFixed(1)} days, so it would get here around ${clock12(c.expected)}. We are usually off by about ${Math.round(s.hours_off)} hours, early or late.`, pic: road(c)};
     },
-    () => ({head: 'Why does NASA say something else?', text: 'NASA runs a big physics model, and it only answers "hits" or "misses". It never says how sure it is. When it says "hits", about half of those clouds really do. So its yes and our low chance can both be reasonable.', pic: hundred(49)}),
+    () => ({head: 'Why does NASA say something else?', text: 'NASA runs a big physics model. It answers "hits", "misses" or "might graze us", which means only the edge of the cloud could touch Earth. It never says how sure it is. Since 2010, about 70 in 100 of its hits came, but only 37 in 100 of its grazes. So a graze from NASA and a low chance from us can both be reasonable.', pic: hundred(37)}),
   ],
   alarms: [() => ({head: 'What are the green lamps?', text: 'They are like the lights in a car. Green means that part is fine. Red means something is wrong, so do not trust the forecast until it is fixed. Tap any lamp and it tells you what it watches.'})],
   log: [() => ({head: 'What is this list?', text: 'A diary that writes itself. Every cloud, every check of NASA\'s records and everything you press here is written down with its time. The newest is at the bottom.'})],

@@ -7,8 +7,8 @@ from pathlib import Path
 import pandas as pd
 from pydantic import AwareDatetime, BaseModel, Field
 
-from earthfall import config, nasa
-from earthfall.snapshot import Snapshot
+from sunfall import config, nasa
+from sunfall.snapshot import Snapshot
 
 
 class Line(BaseModel):

@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from earthfall import config, monitor
+from sunfall import config, monitor
 
 NOW = pd.Timestamp("2026-12-24T12:00")
 

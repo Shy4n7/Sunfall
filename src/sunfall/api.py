@@ -25,14 +25,14 @@ from prometheus_client import (
 )
 from pydantic import BaseModel, ConfigDict, Field
 
-from earthfall import __version__, config, control, daily, pipeline, record, snapshot
-from earthfall.control import Control
-from earthfall.nasa import Duel
-from earthfall.record import LiveRecord
-from earthfall.registry import RegistryError
-from earthfall.snapshot import Scores, Shape, Snapshot
-from earthfall.tables import Tables, as_of
-from earthfall.traffic import KEEP_DAYS, REAL, TEST_NAME, Asked, Traffic, Watch, watch
+from sunfall import __version__, config, control, daily, pipeline, record, snapshot
+from sunfall.control import Control
+from sunfall.nasa import Duel
+from sunfall.record import LiveRecord
+from sunfall.registry import RegistryError
+from sunfall.snapshot import Scores, Shape, Snapshot
+from sunfall.tables import Tables, as_of
+from sunfall.traffic import KEEP_DAYS, REAL, TEST_NAME, Asked, Traffic, Watch, watch
 
 KEEP_SECONDS = 60.0
 
@@ -97,7 +97,7 @@ def create_app(
 ) -> FastAPI:
     paths = paths or config.Paths()
     app = FastAPI(
-        title="Earthfall",
+        title="Sunfall",
         version=__version__,
         summary="Will this solar storm cloud reach Earth, and when?",
         description="Experimental. For official forecasts, use https://www.swpc.noaa.gov/.",
@@ -130,17 +130,17 @@ def create_app(
     # Prometheus scrapes these. The page reads the same requests from `traffic`.
     numbers = CollectorRegistry()
     counted = Counter(
-        "earthfall_requests", "Requests answered", ["route", "status"], registry=numbers
+        "sunfall_requests", "Requests answered", ["route", "status"], registry=numbers
     )
     timed = Histogram(
-        "earthfall_request_seconds",
+        "sunfall_request_seconds",
         "Time to answer",
         ["route"],
         buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5),
         registry=numbers,
     )
     said = Histogram(
-        "earthfall_chance",
+        "sunfall_chance",
         "Chances given to CMEs people asked about",
         ["model"],
         buckets=[i / 10 for i in range(1, 11)],
@@ -214,7 +214,7 @@ def create_app(
 
     @app.get("/v1/nasa")
     def get_duel() -> Duel:
-        """Earthfall against NASA's own model on the same new CMEs."""
+        """Sunfall against NASA's own model on the same new CMEs."""
         duel = kept_duel.get()
         if duel is None:
             raise HTTPException(404, "nothing to compare yet")

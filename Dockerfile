@@ -8,17 +8,17 @@ RUN uv sync --locked --no-install-project
 COPY src src
 COPY data data
 RUN uv sync --locked --no-editable
-RUN .venv/bin/earthfall build && .venv/bin/earthfall evaluate && .venv/bin/earthfall train
+RUN .venv/bin/sunfall build && .venv/bin/sunfall evaluate && .venv/bin/sunfall train
 
 FROM python:3.12-slim
-RUN useradd --system --uid 10001 earthfall
+RUN useradd --system --uid 10001 sunfall
 WORKDIR /app
-ENV PATH=/app/.venv/bin:$PATH EARTHFALL_HOME=/app
-COPY --from=build --chown=earthfall /app/.venv .venv
-COPY --from=build --chown=earthfall /app/data data
-COPY --from=build --chown=earthfall /app/var var
-COPY --chown=earthfall site site
-USER earthfall
+ENV PATH=/app/.venv/bin:$PATH SUNFALL_HOME=/app
+COPY --from=build --chown=sunfall /app/.venv .venv
+COPY --from=build --chown=sunfall /app/data data
+COPY --from=build --chown=sunfall /app/var var
+COPY --chown=sunfall site site
+USER sunfall
 EXPOSE 8000
 HEALTHCHECK CMD ["python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health/live', timeout=3)"]
-CMD ["earthfall", "serve", "--host", "0.0.0.0"]
+CMD ["sunfall", "serve", "--host", "0.0.0.0"]

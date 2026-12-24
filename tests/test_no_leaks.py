@@ -4,9 +4,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from earthfall.evaluate import walk_forward
-from earthfall.models import KINDS
-from earthfall.tables import Tables, as_of
+from sunfall.evaluate import walk_forward
+from sunfall.models import KINDS
+from sunfall.tables import Tables, as_of
 
 CUT = pd.Timestamp("2018-01-01")
 

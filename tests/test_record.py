@@ -3,8 +3,8 @@ from datetime import UTC, datetime
 import pandas as pd
 import pytest
 
-from earthfall import record
-from earthfall.snapshot import Cloud, Snapshot
+from sunfall import record
+from sunfall.snapshot import Cloud, Snapshot
 
 
 def at(day, hour=0):

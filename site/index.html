@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Earthfall</title>
+<title>Sunfall</title>
 <meta name="claude:search" content="A solar storm forecast page. It draws the clouds the Sun has thrown out on a map with the Sun in the centre and Earth below, gives each one a chance of reaching Earth and an arrival window, replays two past days with their outcome, and shows how often such forecasts were right. Black page, one orange Sun, serif type.">
 <meta name="description" content="Will this solar storm cloud reach Earth, and when?">
 <meta name="theme-color" content="#000000">
@@ -45,7 +45,7 @@ header a{min-height:44px;display:inline-flex;align-items:center}
 #picked{text-align:center;text-wrap:balance;margin:12px auto 0;min-height:4.3em}
 @media(min-width:900px){.top{grid-template-columns:1fr minmax(0,min(46vw,72svh));align-items:center;column-gap:5vw;min-height:calc(100svh - 80px)}.map{width:100%;max-width:none}#picked{min-height:3em}}
 </style>
-<header><span>Earthfall</span><a href="control.html">Control room</a><a href="https://shy4n7.github.io/shyan-portfolio/">Shyan Paul</a></header>
+<header><span>Sunfall</span><a href="control.html">Control room</a><a href="https://shy4n7.github.io/shyan-portfolio/">Shyan Paul</a></header>
 <main>
 <section class="top">
   <div>
@@ -232,7 +232,7 @@ function ending(c) {
 }
 function nasa(c) {
   if (shown.replay || !c.nasa) return '';
-  return c.nasa.arrival ? ` NASA's model says it comes ${hour(c.nasa.arrival)}.` : " NASA's model says it misses.";
+  return c.nasa.arrival ? ` NASA's model says ${c.nasa.glancing ? 'its edge might graze us' : 'it comes'} ${hour(c.nasa.arrival)}.` : " NASA's model says it misses.";
 }
 
 function rows() {
@@ -333,13 +333,13 @@ async function live() {
 }
 
 async function duel() {
-  const d = await get('nasa'), us = d.earthfall, them = d.nasa;
+  const d = await get('nasa'), us = d.sunfall, them = d.nasa;
   let text;
   if (!d.both) text = 'The comparison has started. No new cloud has both forecasts yet.';
   else if (d.came < d.arrivals_needed) text = `${plural(d.both, 'new cloud has', 'new clouds have')} both forecasts, and ${d.came} of them reached Earth. No winner is named until ${d.arrivals_needed} have.`;
   else {
-    const best = d.brier_high < 0 ? 'Earthfall is ahead' : d.brier_low > 0 ? "NASA's model is ahead" : 'It is a tie so far';
-    text = `${best}, on ${d.settled} clouds of which ${d.came} came. Scores, lower is better: Earthfall ${us.brier.toFixed(3)}, NASA's model ${them.brier.toFixed(3)}.`;
+    const best = d.brier_high < 0 ? 'Sunfall is ahead' : d.brier_low > 0 ? "NASA's model is ahead" : 'It is a tie so far';
+    text = `${best}, on ${d.settled} clouds of which ${d.came} came. Scores, lower is better: Sunfall ${us.brier.toFixed(3)}, NASA's model ${them.brier.toFixed(3)}.`;
     if (us.hours_off !== null) text += ` Arrival times were off by ${Math.round(us.hours_off)} and ${Math.round(them.hours_off)} hours.`;
   }
   $('duel1').textContent = text; $('duel').hidden = false;

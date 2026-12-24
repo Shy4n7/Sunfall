@@ -11,13 +11,13 @@ from datetime import UTC, datetime
 import pandas as pd
 import uvicorn
 
-from earthfall import daily, monitor, pipeline, snapshot
-from earthfall.api import create_app
-from earthfall.config import Paths
-from earthfall.donki import DonkiClient, DonkiError
-from earthfall.models import KINDS
-from earthfall.notify import Issues
-from earthfall.registry import Registry, RegistryError
+from sunfall import daily, monitor, pipeline, snapshot
+from sunfall.api import create_app
+from sunfall.config import Paths
+from sunfall.donki import DonkiClient, DonkiError
+from sunfall.models import KINDS
+from sunfall.notify import Issues
+from sunfall.registry import Registry, RegistryError
 
 HELD_BACK = 2
 
@@ -27,7 +27,7 @@ def _now() -> pd.Timestamp:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="earthfall", description=__doc__)
+    parser = argparse.ArgumentParser(prog="sunfall", description=__doc__)
     steps = parser.add_subparsers(dest="step", required=True)
     ingest = steps.add_parser("ingest", help="save the latest DONKI records")
     ingest.add_argument("--days", type=int, default=45, choices=range(1, 60), metavar="1-59")

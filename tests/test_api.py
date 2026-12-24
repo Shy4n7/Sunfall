@@ -8,10 +8,10 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from earthfall import config, pipeline, snapshot
-from earthfall.api import create_app
-from earthfall.registry import Registry
-from earthfall.traffic import Traffic
+from sunfall import config, pipeline, snapshot
+from sunfall.api import create_app
+from sunfall.registry import Registry
+from sunfall.traffic import Traffic
 
 from .conftest import ROOT
 
@@ -125,7 +125,7 @@ def test_without_a_model_it_says_so_and_hides_paths(home):
 
 def test_page_and_plain_files_agree(client, ready):
     """The page works the same from the API and from exported files."""
-    assert "<title>Earthfall</title>" in client.get("/").text
+    assert "<title>Sunfall</title>" in client.get("/").text
     exported = snapshot.export(ready, MOMENT)
     sample = ready.site / "data" / "sample.json"
     assert client.get("/data/sample.json").json() == json.loads(sample.read_text())
@@ -201,8 +201,8 @@ def test_addresses_that_do_not_exist_leave_no_mark(client):
 def test_metrics_can_be_scraped(client):
     client.get("/v1/forecast")
     text = client.get("/metrics").text
-    assert 'earthfall_requests_total{route="/v1/forecast",status="200"}' in text
-    assert "earthfall_request_seconds_bucket" in text
+    assert 'sunfall_requests_total{route="/v1/forecast",status="200"}' in text
+    assert "sunfall_request_seconds_bucket" in text
 
 
 def test_old_requests_are_deleted(tmp_path):

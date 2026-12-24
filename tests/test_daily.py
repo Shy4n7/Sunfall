@@ -6,9 +6,9 @@ import httpx
 import pandas as pd
 import pytest
 
-from earthfall import daily, pipeline, record
-from earthfall.donki import DonkiClient
-from earthfall.registry import Registry
+from sunfall import daily, pipeline, record
+from sunfall.donki import DonkiClient
+from sunfall.registry import Registry
 
 NOW = pd.Timestamp("2026-12-24T18:00")
 FAST = {
@@ -68,7 +68,7 @@ def quick(monkeypatch):
 
 def test_a_cloud_from_launch_to_outcome(home, monkeypatch):
     (home.root / "site").mkdir()
-    monkeypatch.setattr("earthfall.registry.datetime", FixedClock)
+    monkeypatch.setattr("sunfall.registry.datetime", FixedClock)
 
     first = daily.run(home, feed(runs=[OLD_RUN]), NOW)
     assert first.retrained
@@ -89,13 +89,13 @@ def test_a_cloud_from_launch_to_outcome(home, monkeypatch):
     assert shown["hours_off"] < 24
     assert record.read(home.log)["made_at"].nunique() == 3
     duel = json.loads((home.site / "data" / "nasa.json").read_text())
-    assert (duel["both"], duel["came"], duel["earthfall"]["warned"]) == (1, 1, 1)
+    assert (duel["both"], duel["came"], duel["sunfall"]["warned"]) == (1, 1, 1)
     assert duel["nasa"]["warned_and_came"] == 1
 
 
 def test_nasa_runs_failing_does_not_stop_the_forecast(home, monkeypatch):
     (home.root / "site").mkdir()
-    monkeypatch.setattr("earthfall.registry.datetime", FixedClock)
+    monkeypatch.setattr("sunfall.registry.datetime", FixedClock)
     done = daily.run(home, feed(runs_status=503), NOW)
     assert done.shown.clouds
     assert done.alarms == []
@@ -104,7 +104,7 @@ def test_nasa_runs_failing_does_not_stop_the_forecast(home, monkeypatch):
 
 def test_a_dead_feed_rings_after_a_day_and_keeps_the_forecast(home, monkeypatch):
     (home.root / "site").mkdir()
-    monkeypatch.setattr("earthfall.registry.datetime", FixedClock)
+    monkeypatch.setattr("sunfall.registry.datetime", FixedClock)
     daily.run(home, feed(), NOW)
     soon = daily.run(home, feed(status=503), NOW + pd.Timedelta(hours=6))
     assert soon.alarms == []

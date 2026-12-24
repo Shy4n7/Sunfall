@@ -4,10 +4,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from earthfall.config import Paths
-from earthfall.features import build_features
-from earthfall.models import KINDS, Formula, TravelTime, update_for_waiting
-from earthfall.tables import as_of, from_history
+from sunfall.config import Paths
+from sunfall.features import build_features
+from sunfall.models import KINDS, Formula, TravelTime, update_for_waiting
+from sunfall.tables import as_of, from_history
 
 LATE = pd.Timestamp("2021-01-01")
 

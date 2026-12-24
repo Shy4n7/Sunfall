@@ -10,9 +10,9 @@ from typing import Any
 import pandas as pd
 from pydantic import AwareDatetime, BaseModel, Field
 
-from earthfall import config, monitor, nasa, pipeline, record
-from earthfall.registry import Registry
-from earthfall.tables import NOT_MEASURED, Tables
+from sunfall import config, monitor, nasa, pipeline, record
+from sunfall.registry import Registry
+from sunfall.tables import NOT_MEASURED, Tables
 
 Reader = Callable[[config.Paths, Tables, pd.Timestamp, pd.Timestamp], list[monitor.Gauge]]
 KEEP_RUNS = 120

@@ -23,12 +23,12 @@ jobs:
           uv run ruff check .
           uv run mypy
       - name: Tests
-        run: uv run pytest --cov=earthfall --cov-fail-under=90
+        run: uv run pytest --cov=sunfall --cov-fail-under=90
       - name: Walk through the past and apply the gate
         run: |
-          uv run earthfall build
-          uv run earthfall evaluate
-          uv run earthfall train
+          uv run sunfall build
+          uv run sunfall evaluate
+          uv run sunfall train
       - uses: actions/upload-artifact@v4
         with:
           name: evaluation
@@ -39,14 +39,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t earthfall .
+      - run: docker build -t sunfall .
       - name: Start it and ask it something
         run: |
-          docker run -d --name earthfall -p 8000:8000 earthfall
+          docker run -d --name sunfall -p 8000:8000 sunfall
           curl --retry 20 --retry-delay 1 --retry-all-errors -fsS localhost:8000/health/live
           curl -fsS localhost:8000/v1/replays/2024-05-10 | grep -q '"replay":true'
-          curl -fsS localhost:8000/ | grep -q '<title>Earthfall</title>'
-          docker exec earthfall id -u | grep -qx 10001
+          curl -fsS localhost:8000/ | grep -q '<title>Sunfall</title>'
+          docker exec sunfall id -u | grep -qx 10001
       - uses: astral-sh/setup-uv@v5
       - name: Send it traffic, good and broken
         run: |

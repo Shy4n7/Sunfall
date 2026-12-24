@@ -3,8 +3,8 @@ import json
 import httpx
 import pytest
 
-from earthfall.monitor import Alarm
-from earthfall.notify import GitHubError, Issues
+from sunfall.monitor import Alarm
+from sunfall.notify import GitHubError, Issues
 
 
 class FakeGitHub:

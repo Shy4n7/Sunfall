@@ -9,8 +9,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from earthfall import config
-from earthfall.features import build_features
+from sunfall import config
+from sunfall.features import build_features
 
 # How far the count of arrivals may sit from what the chances added up to, in standard errors.
 HONEST_LIMIT = 3.0

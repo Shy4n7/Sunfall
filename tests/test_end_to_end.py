@@ -6,10 +6,10 @@ import httpx
 import pandas as pd
 import pytest
 
-from earthfall import pipeline
-from earthfall.cli import HELD_BACK, main
-from earthfall.donki import DonkiClient
-from earthfall.registry import Registry
+from sunfall import pipeline
+from sunfall.cli import HELD_BACK, main
+from sunfall.donki import DonkiClient
+from sunfall.registry import Registry
 
 
 def test_predict_without_a_model_fails_clearly(home, capsys):

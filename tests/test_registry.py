@@ -1,9 +1,9 @@
 import pandas as pd
 import pytest
 
-from earthfall.models import BaseRate, Formula, TravelTime
-from earthfall.registry import Registry, RegistryError
-from earthfall.tables import as_of
+from sunfall.models import BaseRate, Formula, TravelTime
+from sunfall.registry import Registry, RegistryError
+from sunfall.tables import as_of
 
 
 @pytest.fixture

@@ -9,13 +9,13 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from earthfall import config, evaluate, gate
-from earthfall.donki import ENDPOINTS, DonkiClient, load_raw, save_raw
-from earthfall.models import KINDS, ArrivalModel, TravelTime, update_for_waiting
-from earthfall.registry import Registry, Version
-from earthfall.tables import NOT_MEASURED, Tables, as_of, from_donki, from_history, health, join
+from sunfall import config, evaluate, gate
+from sunfall.donki import ENDPOINTS, DonkiClient, load_raw, save_raw
+from sunfall.models import KINDS, ArrivalModel, TravelTime, update_for_waiting
+from sunfall.registry import Registry, Version
+from sunfall.tables import NOT_MEASURED, Tables, as_of, from_donki, from_history, health, join
 
-log = logging.getLogger("earthfall")
+log = logging.getLogger("sunfall")
 BACKTEST_START = "2013-01-01"
 GATE_YEARS = 3
 

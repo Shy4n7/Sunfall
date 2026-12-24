@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Earthfall control</title>
+<title>Sunfall control</title>
 <meta name="claude:search" content="A mission control room for solar storms, in plain words. A wall of screens on one page: a moving map of the clouds between the Sun and Earth, when each would arrive, lamps that say OK or Problem, a running log, how fast it answers, how often it is right, and switches that break things on purpose. A guided tour explains each screen. Dark, amber, green and red.">
-<meta name="description" content="Is a solar storm coming, and is everything working? The Earthfall control room, in plain words.">
+<meta name="description" content="Is a solar storm coming, and is everything working? The Sunfall control room, in plain words.">
 <meta name="theme-color" content="#050505">
 <link rel="stylesheet" href="control.css">
 </head>
 <body>
 <header class="bar">
-  <a class="name" href="index.html">Earthfall</a>
+  <a class="name" href="index.html">Sunfall</a>
   <button id="explain" class="explain" type="button">Explain this room</button>
   <div class="cell"><span id="local" class="read">00:00:00</span><small>your time</small></div>
   <div class="cell"><span id="next" class="read">00:00:00</span><small>until it checks again</small></div>
@@ -30,7 +30,7 @@
 
   <section class="screen board" data-ch="board" data-tour="board" aria-label="Will any of them hit us?">
     <h2><i class="led"></i>Will any hit us?</h2>
-    <div class="cols" aria-hidden="true"><span>Our chance</span><span>If it comes</span><span>NASA says</span></div>
+    <div class="cols" aria-hidden="true"><span>Our chance</span><span>Would arrive</span><span>NASA says</span></div>
     <ol id="board"></ol>
   </section>
 

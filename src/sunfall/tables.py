@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from earthfall import config
+from sunfall import config
 
 MEASUREMENTS = ["cme_id", "launch", "lat", "lon", "half_width", "speed", "measured_at", "source"]
 NOT_MEASURED = "not measured"

@@ -1,4 +1,4 @@
-# Earthfall
+# Sunfall
 
 Will this solar storm cloud reach Earth, and when?
 
@@ -36,18 +36,18 @@ published history (2010 to July 2026) ────┘         │               
 
 | Step | Command | What it does |
 |---|---|---|
-| Collect | `earthfall ingest` | Saves every new or edited record of the last 45 days as it came |
-| Clean | `earthfall build` | Checks every row, quarantines broken ones with a reason |
-| Test | `earthfall evaluate` | Walks forward through the past and scores each model |
-| Train | `earthfall train` | Trains a version. It goes live only if it passes the gate |
-| Forecast | `earthfall predict` | Lists the CMEs still on their way |
-| Show | `earthfall serve` | Runs the API and the page |
-| All of it | `earthfall run` | What the schedule does every six hours |
-| Undo | `earthfall rollback` | Puts the previous live version back |
+| Collect | `sunfall ingest` | Saves every new or edited record of the last 45 days as it came |
+| Clean | `sunfall build` | Checks every row, quarantines broken ones with a reason |
+| Test | `sunfall evaluate` | Walks forward through the past and scores each model |
+| Train | `sunfall train` | Trains a version. It goes live only if it passes the gate |
+| Forecast | `sunfall predict` | Lists the CMEs still on their way |
+| Show | `sunfall serve` | Runs the API and the page |
+| All of it | `sunfall run` | What the schedule does every six hours |
+| Undo | `sunfall rollback` | Puts the previous live version back |
 
 ## The API and the page
 
-`uv run earthfall serve`, then open http://127.0.0.1:8000. The API describes itself at `/docs`.
+`uv run sunfall serve`, then open http://127.0.0.1:8000. The API describes itself at `/docs`.
 
 | Address | Answer |
 |---|---|
@@ -55,7 +55,7 @@ published history (2010 to July 2026) ────┘         │               
 | `GET /v1/replays/2024-05-10` | A past forecast made with only what was known then, and what happened |
 | `GET /v1/scores` | How often forecasts like these were right |
 | `GET /v1/record` | How the forecasts given so far turned out |
-| `GET /v1/nasa` | Earthfall against NASA's own model on the same new CMEs |
+| `GET /v1/nasa` | Sunfall against NASA's own model on the same new CMEs |
 | `GET /v1/control` | What the pipeline did, what it watches, and what a fault would look like |
 | `GET /v1/model` | The live version and the hash of the data it learned from |
 | `POST /v1/what-if` | The chance of an invented CME |
@@ -63,7 +63,7 @@ published history (2010 to July 2026) ────┘         │               
 | `GET /metrics` | The same requests for Prometheus |
 | `GET /health/ready` | 503 when the records were not read for 24 hours, or no model is live |
 
-The page shows a day it got right and its most confident mistake. `control.html` is the control room, written for people who know nothing about solar storms: a live map of the clouds, when each would arrive, lamps that say OK or Problem, a log, how fast it answers and how often it is right. Every screen has a "?" that explains the idea behind it, such as what a 23% chance means. Its switches plant faults and pass them through the real alarm code, including one that gets past it. It reads plain files, so `earthfall export` is enough to host it anywhere without a server.
+The page shows a day it got right and its most confident mistake. `control.html` is the control room, written for people who know nothing about solar storms: a live map of the clouds, when each would arrive, lamps that say OK or Problem, a log, how fast it answers and how often it is right. Every screen has a "?" that explains the idea behind it, such as what a 23% chance means. Its switches plant faults and pass them through the real alarm code, including one that gets past it. It reads plain files, so `sunfall export` is enough to host it anywhere without a server.
 
 ## Watching the API
 
@@ -79,7 +79,7 @@ On two shared cores it answered 185 forecasts a second, 19 in 20 within 46 ms.
 These alarms show on the page and in `/metrics`. They do not open GitHub issues, because the API is not hosted yet.
 
 ```bash
-docker build -t earthfall . && docker run --rm -p 8000:8000 earthfall
+docker build -t sunfall . && docker run --rm -p 8000:8000 sunfall
 ```
 
 ## Running by itself
@@ -112,10 +112,10 @@ Needs Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). No key is neede
 
 ```bash
 uv sync --locked --extra dev
-uv run earthfall build
-uv run earthfall evaluate
-uv run earthfall train
-uv run earthfall predict --as-of 2026-12-24T12:00
+uv run sunfall build
+uv run sunfall evaluate
+uv run sunfall train
+uv run sunfall predict --as-of 2026-12-24T12:00
 uv run pytest
 ```
 
