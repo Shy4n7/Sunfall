@@ -9,11 +9,11 @@ from datetime import UTC, date, datetime
 
 import pandas as pd
 
-from cmewatch import pipeline
-from cmewatch.config import Paths
-from cmewatch.donki import DonkiClient, DonkiError
-from cmewatch.models import KINDS
-from cmewatch.registry import Registry, RegistryError
+from earthfall import pipeline
+from earthfall.config import Paths
+from earthfall.donki import DonkiClient, DonkiError
+from earthfall.models import KINDS
+from earthfall.registry import Registry, RegistryError
 
 HELD_BACK = 2
 
@@ -23,7 +23,7 @@ def _now() -> pd.Timestamp:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="cmewatch", description=__doc__)
+    parser = argparse.ArgumentParser(prog="earthfall", description=__doc__)
     steps = parser.add_subparsers(dest="step", required=True)
     ingest = steps.add_parser("ingest", help="save the latest DONKI records")
     ingest.add_argument("--days", type=int, default=45)

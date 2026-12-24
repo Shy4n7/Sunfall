@@ -2,8 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from cmewatch.evaluate import calibration_gap, paired_change, score
-from cmewatch.gate import decide
+from earthfall.evaluate import calibration_gap, paired_change, score
+from earthfall.gate import decide
 
 
 @pytest.fixture

@@ -1,9 +1,9 @@
 import pandas as pd
 import pytest
 
-from cmewatch.models import BaseRate, Formula, TravelTime
-from cmewatch.registry import Registry, RegistryError
-from cmewatch.tables import as_of
+from earthfall.models import BaseRate, Formula, TravelTime
+from earthfall.registry import Registry, RegistryError
+from earthfall.tables import as_of
 
 
 @pytest.fixture

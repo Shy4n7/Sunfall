@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from cmewatch.geometry import aim_angle, earth_latitude
+from earthfall.geometry import aim_angle, earth_latitude
 
 INPUTS = ["launch", "lat", "lon", "half_width", "speed"]
 ARRIVAL_FEATURES = ["aim", "aim_sq", "half_width_40", "log_speed", "log_speed_aim"]

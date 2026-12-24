@@ -4,10 +4,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from cmewatch.config import Paths
-from cmewatch.features import build_features
-from cmewatch.models import KINDS, Formula, TravelTime, update_for_waiting
-from cmewatch.tables import as_of, from_history
+from earthfall.config import Paths
+from earthfall.features import build_features
+from earthfall.models import KINDS, Formula, TravelTime, update_for_waiting
+from earthfall.tables import as_of, from_history
 
 LATE = pd.Timestamp("2021-01-01")
 

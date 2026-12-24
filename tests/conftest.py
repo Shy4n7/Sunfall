@@ -7,8 +7,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from cmewatch.config import Paths
-from cmewatch.tables import ARRIVALS, Tables
+from earthfall.config import Paths
+from earthfall.tables import ARRIVALS, Tables
 
 ROOT = Path(__file__).parent.parent
 
@@ -54,5 +54,5 @@ def made_up() -> Tables:
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Paths:
     """A private copy of the project's data, so tests never touch real state."""
     shutil.copytree(ROOT / "data", tmp_path / "data")
-    monkeypatch.setenv("CMEWATCH_HOME", str(tmp_path))
+    monkeypatch.setenv("EARTHFALL_HOME", str(tmp_path))
     return Paths()

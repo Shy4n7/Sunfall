@@ -7,10 +7,10 @@ import httpx
 import pandas as pd
 import pytest
 
-from cmewatch import pipeline
-from cmewatch.cli import HELD_BACK, main
-from cmewatch.donki import DonkiClient
-from cmewatch.registry import Registry
+from earthfall import pipeline
+from earthfall.cli import HELD_BACK, main
+from earthfall.donki import DonkiClient
+from earthfall.registry import Registry
 
 
 def test_predict_without_a_model_fails_clearly(home, capsys):

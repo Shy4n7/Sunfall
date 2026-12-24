@@ -12,7 +12,7 @@ import pandas as pd
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
 
-from cmewatch.features import ARRIVAL_FEATURES, TRAVEL_FEATURES, build_features
+from earthfall.features import ARRIVAL_FEATURES, TRAVEL_FEATURES, build_features
 
 
 class ArrivalModel(Protocol):

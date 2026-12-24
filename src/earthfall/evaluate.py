@@ -10,9 +10,9 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import roc_auc_score
 
-from cmewatch import config
-from cmewatch.models import ArrivalModel, TravelTime
-from cmewatch.tables import Tables, as_of
+from earthfall import config
+from earthfall.models import ArrivalModel, TravelTime
+from earthfall.tables import Tables, as_of
 
 
 def walk_forward(

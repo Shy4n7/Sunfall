@@ -11,7 +11,7 @@ from pathlib import Path
 class Paths:
     """Where things live. `state` holds everything the program writes."""
 
-    root: Path = field(default_factory=lambda: Path(os.environ.get("CMEWATCH_HOME", ".")))
+    root: Path = field(default_factory=lambda: Path(os.environ.get("EARTHFALL_HOME", ".")))
 
     @property
     def history(self) -> Path:

@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from cmewatch.geometry import aim_angle, earth_latitude
+from earthfall.geometry import aim_angle, earth_latitude
 
 
 def test_straight_at_earth_is_zero():

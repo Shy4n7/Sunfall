@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from cmewatch.tables import NOT_MEASURED, Tables, as_of, from_donki, health
+from earthfall.tables import NOT_MEASURED, Tables, as_of, from_donki, health
 
 
 def look(**changes):

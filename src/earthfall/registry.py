@@ -15,8 +15,8 @@ from typing import Any
 import pandas as pd
 import sklearn
 
-from cmewatch import __version__
-from cmewatch.models import KINDS, ArrivalModel, TravelTime
+from earthfall import __version__
+from earthfall.models import KINDS, ArrivalModel, TravelTime
 
 
 class RegistryError(RuntimeError):

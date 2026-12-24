@@ -11,13 +11,13 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from cmewatch import config, evaluate, gate
-from cmewatch.donki import ENDPOINTS, DonkiClient, load_raw, save_raw
-from cmewatch.models import KINDS, TravelTime, update_for_waiting
-from cmewatch.registry import Registry
-from cmewatch.tables import NOT_MEASURED, Tables, as_of, from_donki, from_history, health, join
+from earthfall import config, evaluate, gate
+from earthfall.donki import ENDPOINTS, DonkiClient, load_raw, save_raw
+from earthfall.models import KINDS, TravelTime, update_for_waiting
+from earthfall.registry import Registry
+from earthfall.tables import NOT_MEASURED, Tables, as_of, from_donki, from_history, health, join
 
-log = logging.getLogger("cmewatch")
+log = logging.getLogger("earthfall")
 BACKTEST_START = "2013-01-01"
 GATE_YEARS = 3
 

@@ -23,12 +23,12 @@ jobs:
           uv run ruff check .
           uv run mypy
       - name: Tests
-        run: uv run pytest --cov=cmewatch --cov-fail-under=90
+        run: uv run pytest --cov=earthfall --cov-fail-under=90
       - name: Walk through the past and apply the gate
         run: |
-          uv run cmewatch build
-          uv run cmewatch evaluate
-          uv run cmewatch train
+          uv run earthfall build
+          uv run earthfall evaluate
+          uv run earthfall train
       - uses: actions/upload-artifact@v4
         with:
           name: evaluation

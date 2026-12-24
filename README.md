@@ -1,4 +1,4 @@
-# cme-watch
+# Earthfall
 
 Will this solar storm cloud reach Earth, and when?
 
@@ -36,12 +36,12 @@ published history (2010 to July 2026) ────┘         │               
 
 | Step | Command | What it does |
 |---|---|---|
-| Collect | `cmewatch ingest` | Saves the last 45 days of records as they came |
-| Clean | `cmewatch build` | Checks every row, quarantines broken ones with a reason |
-| Test | `cmewatch evaluate` | Walks forward through the past and scores each model |
-| Train | `cmewatch train` | Trains a version. It goes live only if it passes the gate |
-| Forecast | `cmewatch predict` | Lists the CMEs still on their way |
-| Undo | `cmewatch rollback` | Puts the previous live version back |
+| Collect | `earthfall ingest` | Saves the last 45 days of records as they came |
+| Clean | `earthfall build` | Checks every row, quarantines broken ones with a reason |
+| Test | `earthfall evaluate` | Walks forward through the past and scores each model |
+| Train | `earthfall train` | Trains a version. It goes live only if it passes the gate |
+| Forecast | `earthfall predict` | Lists the CMEs still on their way |
+| Undo | `earthfall rollback` | Puts the previous live version back |
 
 ## The gate
 
@@ -64,10 +64,10 @@ Needs Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). No key is neede
 
 ```bash
 uv sync --locked --extra dev
-uv run cmewatch build
-uv run cmewatch evaluate
-uv run cmewatch train
-uv run cmewatch predict --as-of 2026-12-24T12:00
+uv run earthfall build
+uv run earthfall evaluate
+uv run earthfall train
+uv run earthfall predict --as-of 2026-12-24T12:00
 uv run pytest
 ```
 

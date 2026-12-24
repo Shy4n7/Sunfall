@@ -7,7 +7,7 @@ from typing import Any
 
 import pandas as pd
 
-from cmewatch.evaluate import paired_change, score, travel_scores
+from earthfall.evaluate import paired_change, score, travel_scores
 
 # A retrain of the live kind may move the average chance by this much and no more.
 MAX_JUMP = 0.05
