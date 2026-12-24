@@ -5,7 +5,7 @@ A forecast service that stays honest while it runs by itself. Anyone should be a
 
 ## Not goals
 - Beating the models that agencies run.
-- Showing off tools. No Kubernetes, no feature store, no streaming: about 5 CMEs arrive per day.
+- Showing off tools. No Kubernetes, no feature store, no streaming: about 4 new CMEs are recorded per day.
 
 ## Choices
 
