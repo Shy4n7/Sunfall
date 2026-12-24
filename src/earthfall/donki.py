@@ -14,6 +14,8 @@ from typing import Any
 import httpx
 
 ENDPOINTS = ("CME", "IPS")
+# Not used by the forecast, only fetched for studies.
+OTHERS = ("WSAEnlilSimulations", "GST", "FLR", "HSS")
 WITH_KEY = "https://api.nasa.gov/DONKI"
 WITHOUT_KEY = "https://kauai.ccmc.gsfc.nasa.gov/DONKI/WS/get"
 RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
@@ -40,7 +42,7 @@ class DonkiClient:
         self._sleep = sleep
 
     def fetch(self, endpoint: str, start: str, end: str) -> list[dict[str, Any]]:
-        if endpoint not in ENDPOINTS:
+        if endpoint not in ENDPOINTS + OTHERS:
             raise ValueError(f"unknown endpoint: {endpoint}")
         params = {"startDate": start, "endDate": end}
         if self._key:

@@ -1,0 +1,38 @@
+name: backfill
+
+on:
+  push:
+    branches: [backfill]
+    paths: ["scripts/backfill.py", ".github/workflows/backfill.yml"]
+
+concurrency:
+  group: backfill
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --locked
+      - name: Start from what is already there
+        run: |
+          mkdir -p full && cd full && git init -q -b nasa-history
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          if git fetch -q --depth 1 origin nasa-history; then git reset -q --hard FETCH_HEAD; fi
+      - name: Fetch
+        timeout-minutes: 75
+        env:
+          NASA_API_KEY: ${{ secrets.NASA_API_KEY }}
+        run: uv run --no-sync python scripts/backfill.py full
+      - name: Keep it
+        if: always()
+        working-directory: full
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "NASA DONKI records" && git push -q origin HEAD:nasa-history
