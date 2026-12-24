@@ -63,7 +63,7 @@ published history (2010 to July 2026) ────┘         │               
 | `GET /metrics` | The same requests for Prometheus |
 | `GET /health/ready` | 503 when the records were not read for 24 hours, or no model is live |
 
-The page shows a day it got right and its most confident mistake. `control.html` is the control room: a live map of the clouds, an arrivals board, alarm lamps, a log, the API's response times and the model on one wall. Its switches plant faults and pass them through the real alarm code, including one that gets past it. It reads plain files, so `earthfall export` is enough to host it anywhere without a server.
+The page shows a day it got right and its most confident mistake. `control.html` is the control room, written for people who know nothing about solar storms: a live map of the clouds, when each would arrive, lamps that say OK or Problem, a log, how fast it answers and how often it is right. Every screen has a "?" that explains the idea behind it, such as what a 23% chance means. Its switches plant faults and pass them through the real alarm code, including one that gets past it. It reads plain files, so `earthfall export` is enough to host it anywhere without a server.
 
 ## Watching the API
 

@@ -7,9 +7,13 @@ const LIMIT_LOST = 13 * HOUR;
 const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
 const two = n => String(n).padStart(2, '0');
+const CHANCES = [[.05, 'Almost none'], [.25, 'Unlikely'], [.75, 'Maybe'], [2, 'Likely']];
+const inWords = p => CHANCES.find(([top]) => p < top)[1];
+const wait = ms => { const h = Math.round(ms / HOUR), d = Math.floor(h / 24); return h < 1 ? 'any minute' : d ? `in ${plural(d, 'day', 'days')}${h % 24 ? ` ${h % 24} h` : ''}` : `in ${plural(h, 'hour', 'hours')}`; };
 const pct = p => p < .01 ? '<1%' : Math.round(p * 100) + '%';
 const plural = (n, one, many) => n === 1 ? `${n} ${one}` : `${n.toLocaleString('en-GB')} ${many}`;
 const fmt = options => { const f = new Intl.DateTimeFormat('en-GB', options); return t => f.format(new Date(t)); };
+const clock12 = fmt({weekday: 'long', hour: 'numeric', hour12: true});
 const hms = fmt({hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false});
 const hm = fmt({hour: '2-digit', minute: '2-digit', hour12: false});
 const dayName = fmt({weekday: 'long', day: 'numeric', month: 'long'});
@@ -21,7 +25,7 @@ const json = async path => {
   return r.json();
 };
 
-let room, sky, duel, api, live = false, picked = null, lampOpen = null;
+let room, sky, scores, api, live = false, picked = null, lampOpen = null;
 const drillsOn = new Set(), acked = new Set(), recorded = {};
 let testRun = '';
 
@@ -37,18 +41,16 @@ function write(at, text, cls = '') {
 }
 const say = (text, cls = 'you') => write(Date.now(), text, cls);
 
-const STARTED = {schedule: 'on schedule', push: 'after a code change', workflow_dispatch: 'by hand'};
 function history() {
   const lines = [];
   for (const c of sky.clouds) {
-    lines.push([c.launch, `Cloud left the Sun at ${Math.round(c.speed)} km/s`]);
-    if (c.nasa) lines.push([c.nasa.finished, c.nasa.arrival ? `NASA's model: cloud of ${left(c.launch)} hits Earth` : `NASA's model: cloud of ${left(c.launch)} misses`]);
+    lines.push([c.launch, `The Sun threw out a cloud, moving ${Math.round(c.speed)} km every second`]);
+    if (c.nasa) lines.push([c.nasa.finished, `NASA's computer says the cloud from ${left(c.launch)} ${c.nasa.arrival ? 'will hit us' : 'will miss us'}`]);
   }
-  for (const v of room.versions) lines.push([v.made_at, `Model ${v.version} trained, ${v.shipped ? 'passed every check' : 'refused by the checks'}`]);
+  for (const v of room.versions) lines.push([v.made_at, v.shipped ? 'It learned from the newest data and passed its exam' : 'It learned from the newest data but failed its exam, so the old version stays']);
   for (const r of room.runs) {
-    const how = r.trigger ? `, started ${STARTED[r.trigger] ?? r.trigger}` : '';
-    lines.push([r.at, `Run finished${how}. ${plural(r.clouds, 'cloud', 'clouds')}, best chance ${pct(r.best)}`]);
-    for (const a of r.alarms) lines.push([r.at, `Alarm: ${a}`, 'hot']);
+    lines.push([r.at, `Checked NASA's records. ${plural(r.clouds, 'cloud', 'clouds')} from the past week, ${r.best >= .75 ? 'and at least one is likely to hit us' : r.best >= .25 ? 'and one might hit us' : 'none likely to hit us'}`]);
+    if (r.alarms.length) lines.push([r.at, `Problem found: ${r.alarms.map(a => TROUBLE[a] ?? a).join(' ')}`, 'hot']);
   }
   lines.sort((a, b) => new Date(a[0]) - new Date(b[0])).forEach(l => write(...l));
   $('log').scrollTop = $('log').scrollHeight;
@@ -63,12 +65,20 @@ function reach(c) {
 const flown = (c, now) => (now - new Date(c.launch)) / (new Date(c.expected) - new Date(c.launch));
 const inFlight = () => sky.clouds.filter(c => flown(c, Date.now()) < 1.2 || c === picked);
 
+// Where it is heading, told the way a person would.
+function heading(c) {
+  const half = reach(c);
+  if (half === null) return c.lat > 0 ? 'passing above Earth' : 'passing below Earth';
+  if (Math.abs(c.lon) <= half) return 'coming our way';
+  return Math.abs(c.lon) > 100 ? 'flying away from us' : 'passing beside Earth';
+}
 function board() {
-  $('boardnote').textContent = plural(sky.clouds.length, 'cloud', 'clouds');
   $('board').replaceChildren(...sky.clouds.map(c => {
-    const li = el('li'), b = el('button'), t = el('time');
-    b.type = 'button'; c.clock = t; c.button = b;
-    b.append(el('b', pct(c.chance_now)), t, el('span', c.nasa ? (c.nasa.arrival ? 'hits' : 'misses') : 'not run yet', c.nasa?.arrival ? 'hit' : ''));
+    const li = el('li'), b = el('button'), first = el('span'), when = el('span');
+    b.type = 'button'; c.when = el('small'); c.button = b;
+    first.append(el('b', pct(c.chance_now)), el('small', inWords(c.chance_now).toLowerCase()));
+    when.append(clock12(c.expected), c.when);
+    b.append(first, when, el('span', c.nasa ? (c.nasa.arrival ? 'It hits' : 'It misses') : 'No word yet', c.nasa?.arrival ? 'hit' : 'miss'));
     b.addEventListener('click', () => pick(c, true)); li.append(b);
     return li;
   }));
@@ -76,22 +86,29 @@ function board() {
 function pick(c, byHand) {
   picked = c;
   for (const x of sky.clouds) x.button.setAttribute('aria-pressed', x === c);
-  c.button.scrollIntoView({block: 'nearest'});
-  const box = $('target');
-  box.replaceChildren(el('strong', pct(c.chance_now)));
-  const row = (name, value) => { const p = el('p'), v = el('em', value); p.append(el('span', name), v); box.append(p); return v; };
-  row('Left', left(c.launch));
-  c.far = row('Gone', '');
-  row('Speed', `${Math.round(c.speed)} km/s`);
-  row('NASA', c.nasa ? (c.nasa.arrival ? `hits ${left(c.nasa.arrival)}` : 'misses') : 'not run');
-  if (byHand) say(`Looking at the cloud of ${left(c.launch)}`);
+  if (byHand) c.button.scrollIntoView({block: 'nearest'});
+  const p = el('p'), far = el('p'); c.far = el('em');
+  p.textContent = `This cloud is ${heading(c)}. We give it a ${pct(c.chance_now)} chance.`;
+  far.append(c.far, ' from the Sun so far');
+  $('target').replaceChildren(el('strong', inWords(c.chance_now) === 'Almost none' ? 'No worry' : inWords(c.chance_now)), p, far);
+  if (byHand) say(`You picked the cloud from ${left(c.launch)}. It is ${heading(c)}`);
 }
 function clocks(now) {
-  for (const c of sky.clouds) {
-    const wait = new Date(c.expected) - now;
-    c.clock.textContent = wait >= 0 ? span(wait) : `late ${span(wait).slice(0, -3)}`;
-  }
-  if (picked?.far) picked.far.textContent = `${(AU * Math.min(9.99, flown(picked, now))).toFixed(3)}M km`;
+  for (const c of sky.clouds) { const ms = new Date(c.expected) - now; c.when.textContent = ms >= 0 ? wait(ms) : 'should be here by now'; }
+  if (picked?.far) picked.far.textContent = `${(AU * Math.min(9.99, flown(picked, now)) * 1000).toLocaleString('en-GB', {maximumFractionDigits: 0})},000 km`;
+}
+// One sentence that says it all.
+function summary() {
+  const now = Date.now(), flying = sky.clouds.filter(c => { const f = flown(c, now); return f < 1.2; });
+  const likely = flying.filter(c => c.chance_now >= .75), maybe = flying.filter(c => c.chance_now >= .25 && c.chance_now < .75);
+  const bad = [...ringing.values()].filter(g => !g.drill);
+  let text;
+  if (drillsOn.size) text = ringing.size ? `Practice: something was broken on purpose, and the room noticed. ${[...ringing.keys()].map(n => TROUBLE[n]).filter(Boolean)[0] ?? ''}` : 'Practice: something was broken on purpose, and nobody noticed. This is a gap we know about.';
+  else if (bad.length) text = `Something needs a look. ${TROUBLE[bad[0].name] ?? bad[0].text}`;
+  else if (likely.length) text = `${plural(likely.length, 'cloud is', 'clouds are')} likely to hit Earth, the first around ${clock12(likely.map(c => c.expected).sort()[0])}. Expect northern lights, and maybe trouble for satellites and GPS.`;
+  else if (maybe.length) text = `${plural(maybe.length, 'cloud', 'clouds')} from the Sun might hit Earth. It could go either way.`;
+  else text = `No solar storm is likely right now. The Sun threw out ${plural(flying.length, 'cloud that is', 'clouds that are')} still flying, and each one will probably miss us.`;
+  $('sum').textContent = text; $('sum').classList.toggle('bad', ringing.size > 0);
 }
 
 /* Map */
@@ -115,7 +132,7 @@ function drawMap(now, dt) {
   mx.lineWidth = 1; mx.font = '13px Plex, sans-serif'; mx.textBaseline = 'middle';
   for (const part of [.25, .5, .75, 1]) {
     mx.strokeStyle = part === 1 ? '#5a5548' : '#24221d'; mx.beginPath(); mx.arc(cx, cy, R * part, 0, 7); mx.stroke();
-    if (phone ? part === .5 : part < 1) { mx.fillStyle = '#6d685b'; mx.textAlign = 'left'; const [x, y] = at(R * part, 118); mx.fillText(`${Math.round(AU * part)}M km`, x + 3, y); }
+    if (phone ? false : part === .5 || part === .75) { mx.fillStyle = '#6d685b'; mx.textAlign = 'left'; const [x, y] = at(R * part, 118); mx.fillText(`${Math.round(AU * part)} million km`, x + 3, y); }
   }
   for (let d = 0; d < 360; d += 10) {
     const long = d % 30 === 0, [x1, y1] = at(R, d), [x2, y2] = at(R + (long ? 9 : 5), d);
@@ -156,7 +173,8 @@ function drawMap(now, dt) {
   const [ex, ey] = at(R, 0);
   mx.fillStyle = '#050505'; mx.beginPath(); mx.arc(ex, ey, 10, 0, 7); mx.fill();
   mx.fillStyle = '#EFEBDF'; mx.beginPath(); mx.arc(ex, ey, 6, 0, 7); mx.fill();
-  mx.font = '600 15px Plex, sans-serif'; mx.textAlign = 'left'; mx.fillText('Earth', ex + 15, ey + 13);
+  mx.font = '600 17px Plex, sans-serif'; mx.textAlign = 'left'; mx.fillText(phone ? 'You' : 'Earth, you are here', ex + 15, ey + 14);
+  mx.fillStyle = '#F2A57E'; mx.textAlign = 'center'; mx.fillText('Sun', cx, cy - SUN - 13);
 }
 map.addEventListener('click', e => {
   const box = map.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
@@ -175,10 +193,26 @@ map.addEventListener('keydown', e => {
 });
 
 /* Alarms */
-const SHORT = {
-  'feed down': 'NASA feed', 'feed silent': 'New records', 'bad data': 'Bad rows', 'unusual distances from the Earth line': 'Aim', 'unusual longitudes': 'Longitude',
-  'unusual widths': 'Width', 'unusual speeds': 'Speed', 'chances are off': 'Honesty', 'arrival times are off': 'Timing', 'model is old': 'Model age',
-  'failing': 'API failing', 'slow': 'API slow', 'refusing': 'API refusing', 'strange latitudes': 'Asked latitude', 'strange longitudes': 'Asked longitude', 'strange widths': 'Asked width', 'strange speeds': 'Asked speed',
+// The nine lamps. Each one stands for several checks.
+const LAMPS = [
+  ['Runs on time', ['no news'], 'It checks the Sun every 6 hours, day and night. The last check came on time.'],
+  ['NASA is sending data', ['feed down', 'feed silent'], "Everything here starts with NASA's records of the Sun. They are arriving."],
+  ['The data looks right', ['bad data', 'unusual distances from the Earth line', 'unusual longitudes', 'unusual widths', 'unusual speeds'], 'New clouds look like the ones seen before, so nothing seems broken on the way here.'],
+  ['Its chances are honest', ['chances are off'], 'When it promised a number of hits, about that many came.'],
+  ['Its timing is right', ['arrival times are off'], 'Clouds have been arriving close to the time it said.'],
+  ['It keeps learning', ['model is old'], 'It studies the newest clouds once a week.'],
+  ['It answers', ['failing', 'refusing'], 'Every question it was sent got an answer.'],
+  ['It answers fast', ['slow'], 'Answers come back in a blink.'],
+  ['It gets sane questions', ['strange latitudes', 'strange longitudes', 'strange widths', 'strange speeds'], 'It is asked about clouds like the ones it learned from. Otherwise its answers could not be trusted.'],
+];
+const TROUBLE = {
+  'no news': 'It has not checked the Sun for a while. Either it stopped, or this copy of the page is old.',
+  'feed down': 'Nothing has come from NASA for over a day, so new clouds could be missed.', 'feed silent': 'NASA answers, but has sent nothing new for a week.',
+  'bad data': 'Too much of the data is broken.', 'unusual widths': 'The clouds suddenly look much wider or narrower than usual.', 'unusual speeds': 'The clouds suddenly look much faster or slower than usual.',
+  'unusual longitudes': 'The clouds suddenly come from unusual directions.', 'unusual distances from the Earth line': 'The clouds suddenly all seem to aim at, or away from, Earth.',
+  'chances are off': 'Far more or fewer clouds came than it promised.', 'arrival times are off': 'Clouds keep arriving much earlier or later than it says.', 'model is old': 'It has not passed an exam for four weeks, so it may be out of date.',
+  'failing': 'Some questions get no answer.', 'refusing': 'Many questions make no sense, such as impossible speeds. Someone may be using the wrong unit.', 'slow': 'Answers are taking too long.',
+  'strange widths': 'It is being asked about clouds of an unusual size.', 'strange speeds': 'It is being asked about clouds with unusual speeds.', 'strange latitudes': 'It is being asked about clouds in unusual places.', 'strange longitudes': 'It is being asked about clouds in unusual places.',
 };
 const over = g => g.value !== null && g.value > g.limit;
 function readings() {
@@ -195,33 +229,36 @@ function lamps() {
   const now = readings(), before = ringing;
   ringing = new Map([...now].filter(([, g]) => over(g)));
   for (const name of acked) if (!ringing.has(name)) acked.delete(name);
-  for (const [name, g] of now) {
-    let b = document.querySelector(`.lamp[data-name="${name}"]`);
+  for (const [name] of ringing) if (!before.has(name)) say(`Problem: ${TROUBLE[name] ?? ringing.get(name).text}`, 'hot');
+  LAMPS.forEach(([label, names, fine], i) => {
+    let b = $('lamps').children[i];
     if (!b) {
-      b = el('button', SHORT[name] ?? (name === 'no news' ? 'Last run' : name), 'lamp'); b.type = 'button'; b.dataset.name = name; b.append(el('i'));
-      b.addEventListener('click', () => { lampOpen = lampOpen === name ? null : name; lamps(); });
+      b = el('button', label, 'lamp'); b.type = 'button'; b.append(el('span'));
+      b.addEventListener('click', () => { lampOpen = lampOpen === i ? null : i; lamps(); });
       $('lamps').append(b);
     }
-    b.classList.toggle('on', g.value !== null); b.classList.toggle('ring', ringing.has(name)); b.classList.toggle('new', ringing.has(name) && !acked.has(name));
-    b.setAttribute('aria-pressed', lampOpen === name);
-    b.setAttribute('aria-label', `${b.firstChild.textContent}: ${g.value === null ? 'too early to tell' : ringing.has(name) ? 'alarm' : 'normal'}`);
-    b.lastChild.style.width = (g.value === null ? 0 : Math.min(100, g.value / g.limit * 100)) + '%';
-    if (ringing.has(name) && !before.has(name)) say(`Alarm: ${g.text}`, 'hot');
+    const bad = names.filter(n => ringing.has(n)), known = names.some(n => now.get(n)?.value !== null && now.has(n));
+    b.classList.toggle('ring', bad.length > 0); b.classList.toggle('new', bad.some(n => !acked.has(n))); b.classList.toggle('wait', !known);
+    b.lastChild.textContent = bad.length ? 'Problem' : known ? 'OK' : 'Waiting';
+    b.setAttribute('aria-pressed', lampOpen === i);
+  });
+  const fresh = [...ringing.keys()].filter(n => !acked.has(n));
+  if (lampOpen === null) $('detail').textContent = ringing.size ? 'Tap a red lamp to see what is wrong.' : 'All green means the forecast can be trusted. Tap a lamp to see what it means.';
+  else {
+    const [, names, fine] = LAMPS[lampOpen], bad = names.filter(n => ringing.has(n)), g = bad.length && now.get(bad[0]);
+    $('detail').textContent = g ? `${TROUBLE[bad[0]]} (It reads ${g.value}, and ${g.limit} is the limit.)` : names.some(n => now.has(n) && now.get(n).value !== null) ? fine : 'Nobody has asked it anything yet, so there is nothing to judge.';
   }
-  const fresh = [...ringing.keys()].filter(n => !acked.has(n)), g = lampOpen && now.get(lampOpen);
-  $('detail').textContent = g ? `${g.label}: ${g.value === null ? 'too early to tell' : `${g.value}, limit ${g.limit}`}. ${over(g) || g.value === null ? g.text : 'Normal.'}` : ringing.size ? 'Tap a red lamp to see what is wrong.' : 'Tap a lamp to read it.';
-  $('alarmnote').textContent = ringing.size ? `${ringing.size} ringing` : 'all quiet';
   $('ack').disabled = !fresh.length;
   const drill = drillsOn.size > 0, lost = ringing.has('no news');
   const m = $('master'), real = [...ringing.values()].filter(x => !x.drill).length;
-  m.textContent = drill ? (ringing.size ? `Drill: ${plural(ringing.size, 'alarm', 'alarms')}` : 'Drill: no alarm') : lost && real === 1 ? 'No news' : ringing.size ? plural(ringing.size, 'alarm', 'alarms') : 'All quiet';
+  m.textContent = drill ? 'Practice' : lost && real === 1 ? 'No news' : ringing.size ? 'Problem' : 'All is well';
   m.className = 'master' + (ringing.size ? ' bad' : drill ? ' warn' : '') + (fresh.length ? ' new' : '');
   document.querySelector('#keys [data-to=alarms]').classList.toggle('ring', fresh.length > 0);
   $('drillled').className = 'led ' + (drill ? 'red' : 'off');
-  horn(fresh.length > 0);
+  horn(fresh.length > 0); summary();
 }
-$('ack').addEventListener('click', () => { for (const n of ringing.keys()) acked.add(n); say('Alarms acknowledged'); lamps(); });
-$('master').addEventListener('click', () => { channel('alarms'); if (ringing.size) { lampOpen = [...ringing.keys()].find(n => !acked.has(n)) ?? [...ringing.keys()][0]; lamps(); } });
+$('ack').addEventListener('click', () => { for (const n of ringing.keys()) acked.add(n); say('You said: OK, I saw it'); lamps(); });
+$('master').addEventListener('click', () => { channel('alarms'); if (ringing.size) { const n = [...ringing.keys()].find(k => !acked.has(k)) ?? [...ringing.keys()][0]; lampOpen = LAMPS.findIndex(l => l[1].includes(n)); lamps(); } });
 
 /* Sound: two tones until someone acknowledges. Off unless asked for. */
 let audio, beat = 0, sound = false;
@@ -244,14 +281,14 @@ $('sound').addEventListener('click', () => {
 /* API */
 const scope = $('scope'), sx = scope.getContext('2d');
 const FAULTS = {
-  askwide: {label: 'Send the API double widths', file: 'widths', twist: c => ({...c, half_width: Math.min(90, c.half_width * 2)})},
-  askunits: {label: 'Send the API a wrong unit', file: 'units', twist: c => ({...c, speed: c.speed * 1000})},
+  askwide: {label: 'Ask it about giant clouds', file: 'widths', twist: c => ({...c, half_width: Math.min(90, c.half_width * 2)})},
+  askunits: {label: 'Ask it in the wrong unit', file: 'units', twist: c => ({...c, speed: c.speed * 1000})},
 };
 function drawScope(now) {
   const [w, h] = fit(scope, sx); if (!w || !api) return;
-  const top = 12, base = h - 6, most = 60, n = 90, step = (w - 26) / n;
+  const top = 22, base = h - 6, most = 60, n = 90, step = (w - 26) / n;
   sx.clearRect(0, 0, w, h); sx.lineWidth = 1; sx.font = '13px Plex, sans-serif';
-  for (const ms of [20, 40, 60]) { const y = base - (base - top) * ms / most; sx.strokeStyle = '#211f1a'; sx.beginPath(); sx.moveTo(13, y); sx.lineTo(w - 13, y); sx.stroke(); sx.fillStyle = '#6d685b'; sx.textAlign = 'right'; sx.fillText(`${ms} ms`, w - 13, y - 3); }
+  for (const ms of [20, 40, 60]) { const y = base - (base - top) * ms / most; sx.strokeStyle = '#211f1a'; sx.beginPath(); sx.moveTo(13, y); sx.lineTo(w - 13, y); sx.stroke(); sx.fillStyle = '#6d685b'; sx.textAlign = 'right'; sx.fillText(`${ms / 1000} s`, w - 13, y - 5); }
   const t = api.trace; if (!t.length) { sx.fillStyle = '#9A9588'; sx.textAlign = 'center'; sx.font = '15px Plex, sans-serif'; sx.fillText('No requests in the last hour', w / 2, h / 2); return; }
   // Live: the newest requests, still. Recorded: the same requests, played round and round.
   const shift = api.live || still ? 0 : now / 70, first = Math.floor(shift), part = shift - first;
@@ -267,10 +304,12 @@ function drawScope(now) {
   sx.fillStyle = '#EFEBDF'; sx.beginPath(); sx.arc(last[0], last[1], 3, 0, 7); sx.fill();
 }
 function apiNumbers() {
-  $('apinote').textContent = api.live ? 'live' : 'recording, not online yet';
+  $('apinote').textContent = api.live ? 'live' : 'a recording';
   $('apiled').className = 'led' + (api.live ? '' : ' off');
-  const cells = [['19 in 20 under', api.slow_ms === null ? 'none' : `${Math.round(api.slow_ms)} ms`], ['Requests', api.requests], ['Failed', api.failed], ['Refused', api.refused]];
-  $('apinums').replaceChildren(...cells.map(([k, v], i) => { const d = el('div'); d.append(el('dt', k), el('dd', String(v), i > 1 && v ? 'bad' : '')); return d; }));
+  const n = api.requests;
+  $('apisay').textContent = !n ? 'Other programs can ask it about a cloud. Nobody has in the last hour.'
+    : api.refused === n ? `It was asked ${n} questions and turned them all away, because the numbers were impossible.`
+    : `Each peak is one answer. It got ${n} questions and took about ${(api.median_ms / 1000).toFixed(2)} seconds for each.${api.failed ? ` ${api.failed} got no answer.` : ' None went unanswered.'}`;
 }
 async function readApi() {
   const on = Object.keys(FAULTS).filter(k => drillsOn.has(k)), last = on.at(-1);
@@ -285,29 +324,35 @@ async function sendBroken(twist) {
 }
 
 /* Model */
-const CHECKS = {'data is healthy': 'Data is healthy', 'beats the same chance for everyone': 'Beats guessing', 'chances are honest': 'Chances are honest', 'expects about the right number of arrivals': 'Expects the right number of hits', 'arrival times have not drifted': 'Arrival times have not drifted', 'forecasts do not jump': 'Forecasts do not jump'};
 function model() {
-  const v = room.versions.find(x => x.live);
-  $('modelnote').textContent = `${v.version}, live`;
-  $('checks').replaceChildren(...v.checks.map(c => { const li = el('li', '', c.passed ? '' : 'no'); const text = el('span', CHECKS[c.name] ?? c.name); text.append(el('small', c.detail)); li.append(el('i', '', 'led'), text); return li; }));
-  $('duel').textContent = `Learned from ${v.cmes.toLocaleString('en-GB')} clouds.` + (duel ? ` Against NASA's model: ${duel.came} of ${duel.arrivals_needed} arrivals needed for a winner.` : '');
+  const s = scores.on_nasas_list ?? scores;
+  const row = (label, low, high) => {
+    const bins = s.said_and_came.filter(b => b.low >= low && b.high <= high), n = bins.reduce((t, b) => t + b.cmes, 0), share = bins.reduce((t, b) => t + b.cmes * b.came, 0) / n;
+    const box = el('div', '', 'odds'), p = el('p'), dots = el('div'), came = share < .01 ? 'fewer than 1 in 100 came' : `${Math.round(share * 100)} in 100 came`;
+    p.append(el('span', label), el('b', came)); dots.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 20; i++) dots.append(el('i', '', i < Math.round(share * 20) ? 'y' : ''));
+    box.append(p, dots); return box;
+  };
+  $('right').replaceChildren(row('When it says "likely"', .75, 1), row('When it says "maybe"', .25, .75), row('When it says "unlikely"', 0, .25));
+  $('rightsay').textContent = `Tested on ${s.cmes.toLocaleString('en-GB')} past clouds. When one comes, it is off by about ${Math.round(s.hours_off)} hours.`;
 }
 
 /* Drills */
 function switches() {
-  const list = [...room.drills.map(d => ({id: d.id, label: d.label, fault: d.fault})), ...Object.entries(FAULTS).map(([id, f]) => ({id, label: f.label, twist: f.twist}))];
+  const PLAIN = {feed: ["Cut off NASA's data", 'NASA goes silent for 30 hours.'], widths: ['Make every cloud look twice as wide', 'A month of wrong sizes comes in.'], aimed: ['Aim every cloud at Earth', 'A month of wrong directions comes in, all pointing at us.'], turned: ['Turn every cloud a little', 'A month of directions comes in, each a bit off.']};
+  const list = [...room.drills.map(d => ({id: d.id, label: PLAIN[d.id]?.[0] ?? d.label, fault: PLAIN[d.id]?.[1] ?? d.fault})), ...Object.entries(FAULTS).map(([id, f]) => ({id, label: f.label, twist: f.twist}))];
   $('switches').replaceChildren(...list.map(d => {
     const b = el('button', '', 'sw'); b.type = 'button'; b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', 'false');
     b.append(el('span', d.label), el('i'));
     b.addEventListener('click', async () => {
       const on = !drillsOn.has(d.id); on ? drillsOn.add(d.id) : drillsOn.delete(d.id); b.setAttribute('aria-checked', on);
       const name = d.label[0].toLowerCase() + d.label.slice(1);
-      say(on ? `Drill: ${name}. ${d.fault ?? ''}` : `Drill over: ${name}`);
+      say(on ? `Practice: ${name}. ${d.fault ?? ''}` : 'Practice over. Back to normal');
       const had = new Set(ringing.keys());
-      try { if (d.twist) { if (on && live) await sendBroken(d.twist); await readApi(); } } catch (error) { say('The API did not answer', 'hot'); console.error(error); }
+      try { if (d.twist) { if (on && live) await sendBroken(d.twist); await readApi(); } } catch (error) { say('It did not answer', 'hot'); console.error(error); }
       await new Promise(r => setTimeout(r, still ? 0 : 500));
       lamps();
-      if (on && drillsOn.has(d.id) && ![...ringing.keys()].some(n => !had.has(n))) say('Nothing rang. No alarm catches this one, and we know it.');
+      if (on && drillsOn.has(d.id) && ![...ringing.keys()].some(n => !had.has(n))) say('Nobody noticed. This one slips past every check, and we know it.');
     });
     return b;
   }));
@@ -320,12 +365,12 @@ function week(now) {
   $('week').replaceChildren(...Array.from({length: SLOTS}, (_, i) => {
     const s = last - (SLOTS - 1 - i) * every, runs = room.runs.filter(r => { const t = +new Date(r.at); return t >= s && t < s + every; });
     const state = runs.length ? (runs.some(r => r.alarms.length || r.feed_ok === false) ? 'alarm' : 'ok') : s + every <= born ? '' : i === SLOTS - 1 ? 'due' : +new Date(room.as_of) < s ? '' : 'missed';
-    const n = el('i', '', state); n.title = `${left(s)}: ${{ok: 'ran', alarm: 'ran with an alarm', missed: 'missed', due: 'due now', '': 'no record'}[state]}`; return n;
+    const n = el('i', '', state); n.title = `${left(s)}: ${{ok: 'checked', alarm: 'checked, with a problem', missed: 'missed', due: 'due now', '': 'not switched on yet'}[state]}`; return n;
   }));
 }
 let second = 0;
 function perSecond(now) {
-  $('utc').textContent = new Date(now).toISOString().slice(11, 19); $('local').textContent = hms(now);
+  $('local').textContent = hms(now);
   $('next').textContent = span(slotStart(now) + room.every_hours * HOUR - now);
   clocks(now);
   if (++second % 30 === 0) { week(now); lamps(); }
@@ -335,16 +380,81 @@ function perSecond(now) {
 function channel(name) { $('wall').dataset.show = name; document.querySelectorAll('#keys button').forEach(b => b.setAttribute('aria-pressed', b.dataset.to === name)); if (name === 'log') $('log').scrollTop = $('log').scrollHeight; }
 $('keys').addEventListener('click', e => { const b = e.target.closest('button'); if (b) channel(b.dataset.to); });
 
+/* Explanations. Every screen has a "?" and the tour strings the main ones together. */
+const subject = () => picked ?? sky.clouds[0];
+// A hundred clouds, some of them lit.
+function hundred(lit) {
+  const box = el('div', '', 'hundred');
+  for (let i = 0; i < 100; i++) box.append(el('i', '', i < lit ? 'y' : ''));
+  return box;
+}
+// The road from the Sun to Earth, with one cloud on it.
+function road(c) {
+  const part = Math.min(1, flown(c, Date.now())), box = el('div', '', 'road'), dot = el('b');
+  dot.style.left = part * 100 + '%';
+  const line = el('div'); line.append(dot); box.append(el('span', 'Sun'), line, el('span', 'Earth'));
+  return box;
+}
+const HELP = {
+  sum: [() => ({head: 'What is this place?', text: 'The Sun sometimes throws out huge clouds of hot gas. Most miss us. If one hits Earth, it can light up the night sky and disturb satellites, GPS and power lines. This room watches every cloud, and the big sentence at the top tells you how things stand.', pic: road(subject())})],
+  map: [() => ({head: 'What are the curved lines?', text: 'Each one is a cloud, moving away from the Sun in the middle. You are at the bottom. The brighter the line, the likelier it is to hit us. A dotted line flies above or below Earth. Tap one to follow it.'})],
+  board: [
+    () => {
+      const c = subject(), n = Math.round(c.chance_now * 100), s = scores.on_nasas_list ?? scores, bin = s.said_and_came.find(b => c.chance_now > b.low && c.chance_now <= b.high) ?? s.said_and_came[0];
+      const real = bin.came < .01 ? 'fewer than 1' : `about ${Math.round(bin.came * 100)}`;
+      return {head: `What does ${pct(c.chance_now)} mean?`, text: `Picture 100 clouds just like this one. ${n < 1 ? 'Fewer than 1' : `About ${n}`} would hit Earth and the rest would miss. It is like a chance of rain: nobody knows about this one cloud, only how often clouds like it hit.${bin.high <= .25 ? ` Small chances here are a bit too high. In our tests, ${real} in 100 like it came.` : ''}`, pic: hundred(n)};
+    },
+    () => {
+      const c = subject(), s = scores.on_nasas_list ?? scores, days = (new Date(c.expected) - new Date(c.launch)) / 24 / HOUR;
+      return {head: 'What is an arrival?', text: `It is the moment a cloud reaches Earth, if it is coming our way at all. Light makes the trip in 8 minutes. This cloud needs about ${days.toFixed(1)} days, so it would get here around ${clock12(c.expected)}. We are usually off by about ${Math.round(s.hours_off)} hours, early or late.`, pic: road(c)};
+    },
+    () => ({head: 'Why does NASA say something else?', text: 'NASA runs a big physics model, and it only answers "hits" or "misses". It never says how sure it is. When it says "hits", about half of those clouds really do. So its yes and our low chance can both be reasonable.', pic: hundred(49)}),
+  ],
+  alarms: [() => ({head: 'What are the green lamps?', text: 'They are like the lights in a car. Green means that part is fine. Red means something is wrong, so do not trust the forecast until it is fixed. Tap any lamp and it tells you what it watches.'})],
+  log: [() => ({head: 'What is this list?', text: 'A diary that writes itself. Every cloud, every check of NASA\'s records and everything you press here is written down with its time. The newest is at the bottom.'})],
+  api: [() => ({head: 'What is the wiggly line?', text: 'Other programs can ask this forecast a question. Each peak is one answer, and a taller peak took longer. For scale, a blink takes about 0.1 to 0.4 seconds, and most answers here take less than a tenth of one.'})],
+  model: [() => ({head: 'How do we know it is right?', text: 'We made it forecast thousands of old clouds without telling it what happened, then checked. When it said "likely", most came. When it said "unlikely", almost none did. When it said "maybe", it was close to a coin toss, and that is honest: those are the hard ones.'})],
+  drills: [() => ({head: 'Why break it?', text: 'Like a fire drill. Flip a switch to plant a fault, and see if a lamp turns red. Nothing real is harmed. One of the switches fools every lamp, and we left it in so you can see the gap.'})],
+};
+const TOUR = ['sum', 'map', 'board', 'alarms', 'model', 'drills'].flatMap(k => HELP[k].map(card => [k, card]));
+let deck = null, step = 0, opener = null;
+function card() {
+  document.querySelectorAll('.lit').forEach(n => n.classList.remove('lit'));
+  document.body.classList.toggle('touring', !!deck); $('tour').hidden = !deck;
+  if (!deck) { opener?.focus(); return; }
+  const [where, make] = deck[step], {head, text, pic} = make();
+  if (where !== 'sum' && where !== 'map') channel(where);
+  const lit = where === 'sum' ? $('sum') : document.querySelector(`[data-tour=${where}]`), last = step === deck.length - 1;
+  lit.classList.add('lit');
+  const box = lit.getBoundingClientRect();
+  document.body.classList.toggle('up', box.top + box.height / 2 > innerHeight * .52);
+  $('tourcount').textContent = deck.length > 1 ? `${step + 1} of ${deck.length}` : '';
+  $('tourhead').textContent = head; $('toursay').textContent = text; $('tourpic').replaceChildren(...(pic ? [pic] : []));
+  $('tournext').textContent = last ? (deck === TOUR ? 'Try it' : 'Got it') : 'Next'; $('tourend').hidden = last; $('tourback').hidden = step === 0; $('tournext').focus();
+}
+function open_(cards, from) { deck = cards; step = 0; opener = from; card(); }
+const shut = () => { deck = null; card(); };
+$('explain').addEventListener('click', e => { if (sky) open_(TOUR, e.currentTarget); });
+$('tournext').addEventListener('click', () => { if (step === deck.length - 1) shut(); else { step++; card(); } });
+$('tourback').addEventListener('click', () => { step--; card(); });
+$('tourend').addEventListener('click', shut);
+addEventListener('keydown', e => { if (e.key === 'Escape' && deck) shut(); });
+document.querySelectorAll('[data-tour]').forEach(screen => {
+  const b = el('button', '?', 'why'), k = screen.dataset.tour; b.type = 'button'; b.setAttribute('aria-label', `Explain: ${screen.getAttribute('aria-label')}`);
+  b.addEventListener('click', () => { if (sky) open_(HELP[k].map(c => [k, c]), b); }); screen.querySelector('h2').append(b);
+});
+
 async function start() {
-  [room, sky, duel] = await Promise.all([json('data/control.json'), json('data/now.json'), json('data/nasa.json').catch(() => null)]);
+  [room, sky, scores] = await Promise.all([json('data/control.json'), json('data/now.json'), json('data/scores.json')]);
   try { await json('v1/watch'); live = true; } catch { live = false; }
   await readApi();
   wind = Array.from({length: still ? 0 : 170}, grain);
   board(); history(); model(); switches(); week(Date.now()); lamps(); perSecond(Date.now());
   const best = inFlight()[0] ?? sky.clouds[0]; if (best) pick(best, false);
-  $('mapnote').textContent = `${plural(inFlight().length, 'cloud', 'clouds')} in flight, positions estimated`;
+  $('mapnote').textContent = 'Places are estimates';
+  if (matchMedia('(min-width:680px) and (max-width:999px)').matches) channel('alarms');
   setInterval(() => perSecond(Date.now()), 1000);
-  if (live) setInterval(() => { if (!document.hidden) readApi().then(lamps).catch(() => say('The API did not answer', 'hot')); }, 5000);
+  if (live) setInterval(() => { if (!document.hidden) readApi().then(lamps).catch(() => say('It did not answer', 'hot')); }, 5000);
   let then = performance.now();
   const frame = t => { if (t - then > 30) { const now = Date.now(); drawMap(now, Math.min(.1, (t - then) / 1000)); drawScope(now); then = t; } if (!still) requestAnimationFrame(frame); };
   if (still) { const all = () => { drawMap(Date.now(), 0); drawScope(Date.now()); }; all(); setInterval(all, 1000); } else requestAnimationFrame(frame);

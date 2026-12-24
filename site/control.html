@@ -4,73 +4,82 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Earthfall control</title>
-<meta name="claude:search" content="A mission control room for a solar storm forecast. A wall of screens on one page: a moving map of the clouds between the Sun and Earth, an arrivals board with countdowns, alarm lamps that flash, a running log, a scope of the API's response times, the live model, and switches that break things on purpose. Dark, amber and red.">
-<meta name="description" content="The Earthfall control room. Every cloud, every alarm and every run, on one wall.">
+<meta name="claude:search" content="A mission control room for solar storms, in plain words. A wall of screens on one page: a moving map of the clouds between the Sun and Earth, when each would arrive, lamps that say OK or Problem, a running log, how fast it answers, how often it is right, and switches that break things on purpose. A guided tour explains each screen. Dark, amber, green and red.">
+<meta name="description" content="Is a solar storm coming, and is everything working? The Earthfall control room, in plain words.">
 <meta name="theme-color" content="#050505">
 <link rel="stylesheet" href="control.css">
 </head>
 <body>
 <header class="bar">
   <a class="name" href="index.html">Earthfall</a>
-  <div class="cell"><span id="utc" class="read">00:00:00</span><small>UTC</small></div>
-  <div class="cell wide"><span id="local" class="read">00:00:00</span><small id="zone">your time</small></div>
-  <div class="cell"><span id="next" class="read">00:00:00</span><small>to next run</small></div>
-  <div class="cell week"><div id="week" role="img" aria-label="Runs of the past seven days"></div><small id="weeksay">runs, past 7 days</small></div>
+  <button id="explain" class="explain" type="button">Explain this room</button>
+  <div class="cell"><span id="local" class="read">00:00:00</span><small>your time</small></div>
+  <div class="cell"><span id="next" class="read">00:00:00</span><small>until it checks again</small></div>
+  <div class="cell week"><div id="week" role="img" aria-label="Checks made in the past seven days"></div><small>checks made, past 7 days</small></div>
   <button id="master" class="master" type="button" aria-live="polite">Starting</button>
 </header>
+<p class="sum" id="sum" aria-live="polite">Looking at the Sun.</p>
 
 <main class="wall" id="wall" data-show="board">
-  <section class="screen map" aria-label="Map">
-    <h2><i class="led"></i>Sun to Earth</h2>
-    <canvas id="map" tabindex="0" aria-label="Map of the clouds on their way. Use the arrow keys to step through them."></canvas>
+  <section class="screen map" data-tour="map" aria-label="Where the clouds are">
+    <h2><i class="led"></i>Where the clouds are</h2>
+    <canvas id="map" tabindex="0" aria-label="Map of the clouds between the Sun and Earth. Use the arrow keys to step through them."></canvas>
     <div class="target" id="target" aria-live="polite"></div>
-    <p class="note" id="mapnote">Positions are estimates</p>
+    <p class="note" id="mapnote">Places are estimates</p>
   </section>
 
-  <section class="screen board" data-ch="board" aria-label="Arrivals board">
-    <h2><i class="led"></i>Arrivals<span id="boardnote"></span></h2>
-    <div class="cols" aria-hidden="true"><span>Chance</span><span>Expected in</span><span>NASA says</span></div>
+  <section class="screen board" data-ch="board" data-tour="board" aria-label="Will any of them hit us?">
+    <h2><i class="led"></i>Will any hit us?</h2>
+    <div class="cols" aria-hidden="true"><span>Our chance</span><span>If it comes</span><span>NASA says</span></div>
     <ol id="board"></ol>
   </section>
 
-  <section class="screen alarms" data-ch="alarms" aria-label="Alarms">
-    <h2><i class="led"></i>Alarms<span id="alarmnote"></span></h2>
+  <section class="screen alarms" data-ch="alarms" data-tour="alarms" aria-label="Is everything working?">
+    <h2><i class="led"></i>Is everything working?</h2>
     <div class="lamps" id="lamps"></div>
-    <p class="detail" id="detail">Tap a lamp to read it.</p>
+    <p class="detail" id="detail"></p>
   </section>
 
-  <section class="screen log" data-ch="log" aria-label="Log">
-    <h2><i class="led"></i>Log</h2>
+  <section class="screen log" data-ch="log" data-tour="log" aria-label="What just happened">
+    <h2><i class="led"></i>What just happened</h2>
     <ol id="log" tabindex="0"></ol>
   </section>
 
-  <section class="screen scope" data-ch="api" aria-label="API">
-    <h2><i class="led" id="apiled"></i>API<span id="apinote"></span></h2>
-    <canvas id="scope" role="img" aria-label="Response time of the newest requests"></canvas>
-    <dl id="apinums"></dl>
+  <section class="screen scope" data-ch="api" data-tour="api" aria-label="How fast it answers">
+    <h2><i class="led" id="apiled"></i>How fast it answers<span id="apinote"></span></h2>
+    <canvas id="scope" role="img" aria-label="Time taken by the newest answers"></canvas>
+    <p class="detail" id="apisay"></p>
   </section>
 
-  <section class="screen model" data-ch="model" aria-label="Model">
-    <h2><i class="led"></i>Model<span id="modelnote"></span></h2>
-    <ul id="checks"></ul>
-    <p class="detail" id="duel"></p>
+  <section class="screen model" data-ch="model" data-tour="model" aria-label="How often it is right">
+    <h2><i class="led"></i>How often is it right?</h2>
+    <div id="right"></div>
+    <p class="detail" id="rightsay"></p>
   </section>
 
-  <section class="screen drills" data-ch="drills" aria-label="Drills">
-    <h2><i class="led off" id="drillled"></i>Break something<span>drills only</span></h2>
+  <section class="screen drills" data-ch="drills" data-tour="drills" aria-label="Break it on purpose">
+    <h2><i class="led off" id="drillled"></i>Break it on purpose<span>just practice</span></h2>
     <div id="switches"></div>
-    <div class="acts"><button id="ack" type="button" disabled>Acknowledge</button><button id="sound" type="button" aria-pressed="false">Sound off</button></div>
+    <div class="acts"><button id="ack" type="button" disabled>OK, I saw it</button><button id="sound" type="button" aria-pressed="false">Sound off</button></div>
   </section>
 </main>
 
 <nav class="keys" id="keys" aria-label="Choose a screen">
-  <button data-to="board" aria-pressed="true">Board</button>
-  <button data-to="alarms">Alarms</button>
+  <button data-to="board" aria-pressed="true">Hits?</button>
+  <button data-to="alarms">Lamps</button>
   <button data-to="log">Log</button>
-  <button data-to="api">API</button>
-  <button data-to="model">Model</button>
+  <button data-to="api">Speed</button>
+  <button data-to="model">Right?</button>
   <button data-to="drills">Break</button>
 </nav>
+
+<div class="tour" id="tour" role="dialog" aria-label="Tour of the control room" hidden>
+  <p id="tourcount"></p>
+  <h2 id="tourhead"></h2>
+  <div id="tourpic"></div>
+  <p id="toursay"></p>
+  <div class="go"><button id="tourend" type="button">Close</button><button id="tourback" type="button">Back</button><button id="tournext" type="button">Next</button></div>
+</div>
 <script src="control.js"></script>
 </body>
 </html>
