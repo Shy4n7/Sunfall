@@ -243,7 +243,7 @@ function rows() {
   $('more').textContent = `Show the other ${hidden}`;
 }
 
-function words() {
+function words(tested) {
   const c = shown.clouds, likely = c.filter(x => x.chance_now >= .75), maybe = c.filter(x => x.chance_now >= .25 && x.chance_now < .75);
   const best = c[0];
   let head, say;
@@ -261,6 +261,8 @@ function words() {
     say = 'Its most confident mistake in 14 years of testing. The cloud was wide and aimed straight at Earth, but no arrival was ever recorded.';
   }
   else say = `The Sun throws out clouds of hot gas, and most miss us. The best chance right now is ${pct(best.chance_now)}.`;
+  const like = tested?.said_and_came.find(b => best && best.chance_now > b.low && best.chance_now <= b.high);
+  if (day === 'now' && like && like.high <= .25) say += ` In tests, ${like.came < .01 ? 'fewer than 1 in 100' : Math.round(like.came * 100) + ' in 100'} clouds rated like it really came.`;
   $('head').textContent = head; $('say').textContent = say;
   const old = (Date.now() - new Date(shown.checked_at)) / 36e5;
   $('old').hidden = shown.replay || old < shown.stale_after_hours;
@@ -275,10 +277,10 @@ async function show(name) {
   day = name;
   document.querySelectorAll('.days button').forEach(b => b.setAttribute('aria-pressed', b.dataset.day === name));
   try {
-    const data = await get(name);
+    const [data, scores] = await Promise.all([get(name), get('scores').catch(() => null)]);
     if (day !== name) return;
     shown = data; all = false;
-    words(); draw(); rows(); pick(shown.clouds[0]?.id);
+    words(scores?.on_nasas_list ?? scores); draw(); rows(); pick(shown.clouds[0]?.id);
   } catch (error) {
     if (day !== name) return;
     $('head').textContent = 'The forecast could not be loaded.';
@@ -288,9 +290,9 @@ async function show(name) {
 }
 
 async function trust() {
-  const s = await get('scores'), n = new Intl.NumberFormat('en-GB');
+  const both = await get('scores'), s = both.on_nasas_list ?? both, n = new Intl.NumberFormat('en-GB');
   const years = `${new Date(s.first).getUTCFullYear()} to ${new Date(s.last).getUTCFullYear()}`;
-  $('trust1').textContent = `Mostly, yes. Tested on ${n.format(s.cmes)} clouds from ${years}, always using only what was known at the time. If it says 80%, about 8 in 10 should come.`;
+  $('trust1').textContent = `Above 25%, yes. Below that they are too high. Tested on ${n.format(s.cmes)} clouds from ${years}, always using only what was known at the time.`;
   $('bins').replaceChildren(...s.said_and_came.map(b => {
     const row = document.createElement('div'), label = document.createElement('span'), bar = document.createElement('div');
     row.className = 'bin'; bar.className = 'bar';
@@ -303,8 +305,8 @@ async function trust() {
     bar.append(came, said); row.append(label, bar);
     return row;
   }));
-  const top = s.said_and_came.at(-1);
-  $('trust2').textContent = `It is a little too sure at the top: when it said ${pct(top.said)}, ${pct(top.came)} came. The hard ones stay hard. When the chance is between 25% and 75%, its yes or no is right only ${Math.round(s.close_calls_right * 100)}% of the time. Arrival times are off by ${Math.round(s.hours_off)} hours on average.`;
+  const small = s.said_and_came.find(b => b.high === .25);
+  $('trust2').textContent = `When it said 10% to 25%, only ${pct(small.came)} came. The clouds it learned from leave out many small ones that miss. The hard ones stay hard. When the chance is between 25% and 75%, its yes or no is right only ${Math.round(s.close_calls_right * 100)}% of the time. Arrival times are off by ${Math.round(s.hours_off)} hours on average.`;
 }
 
 async function live() {

@@ -1,4 +1,7 @@
-"""The test in RULES2.md. Usage: python studies/full_list/correct.py <folder with the full DONKI files>"""
+"""The test in RULES2.md.
+
+Usage: python studies/full_list/correct.py <folder with the full DONKI files>
+"""
 
 import json
 import sys

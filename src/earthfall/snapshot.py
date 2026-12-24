@@ -145,8 +145,31 @@ class Scores(BaseModel):
     close_calls: int
     close_calls_right: float
     hours_off: float
-    window_holds: float
+    window_holds: float | None
     said_and_came: list[SaidAndCame]
+    on_nasas_list: Scores | None = Field(
+        None, description="the same formula on every CME NASA lists, as in the live forecast"
+    )
+
+
+def said_and_came(chance: pd.Series, arrived: pd.Series) -> list[SaidAndCame]:
+    group = pd.cut(chance, list(SAID_EDGES), labels=False, include_lowest=True)
+    return [
+        SaidAndCame(
+            low=SAID_EDGES[i],
+            high=SAID_EDGES[i + 1],
+            cmes=len(part),
+            said=round(float(part.mean()), 4),
+            came=round(float(arrived.loc[part.index].mean()), 4),
+        )
+        for i, part in chance.groupby(group)
+    ]
+
+
+def read_nasa_list_test(paths: config.Paths) -> Scores | None:
+    if not paths.nasa_list_test.exists():
+        return None
+    return Scores.model_validate_json(paths.nasa_list_test.read_text(encoding="utf-8"))
 
 
 def scores(paths: config.Paths) -> Scores:
@@ -154,17 +177,6 @@ def scores(paths: config.Paths) -> Scores:
     frame = pd.read_parquet(paths.reports / "backtest.parquet")
     kind = pipeline.live_version(paths).manifest["kind"]
     every, close = (result["models"][kind][part] for part in ("all", "close_calls"))
-    group = pd.cut(frame[kind], list(SAID_EDGES), labels=False, include_lowest=True)
-    bins = [
-        SaidAndCame(
-            low=SAID_EDGES[i],
-            high=SAID_EDGES[i + 1],
-            cmes=len(part),
-            said=round(float(part[kind].mean()), 4),
-            came=round(float(part["arrived"].mean()), 4),
-        )
-        for i, part in frame.groupby(group)
-    ]
     return Scores(
         first=_utc(result["from"]),
         last=_utc(result["to"]),
@@ -176,7 +188,8 @@ def scores(paths: config.Paths) -> Scores:
         close_calls_right=round(close["right"], 4),
         hours_off=round(result["travel"]["mean_error"], 1),
         window_holds=round(result["travel"]["inside_80_percent_window"], 4),
-        said_and_came=bins,
+        said_and_came=said_and_came(frame[kind], frame["arrived"]),
+        on_nasas_list=read_nasa_list_test(paths),
     )
 
 

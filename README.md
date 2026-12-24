@@ -109,7 +109,8 @@ To collect live records through api.nasa.gov, set `NASA_API_KEY` to your own [fr
 - **The history has no filing times.** Cautious delays are assumed: 24 hours for measurements, 48 hours for arrivals.
 - **The history holds final, revised measurements.** Live forecasts start from the first ones, so live scores may be a little lower.
 - **About a quarter of new CMEs have no direction in NASA's records.** They cannot be forecast.
-- **The live feed lists many small CMEs that the history leaves out.** They almost never arrive, so live scores will look better than the backtest.
+- **Chances under 25% run too high.** The history leaves out many small CMEs that NASA lists, and most of those miss. On NASA's full list, 2016 to 2026, clouds given 10% to 25% came 7% of the time. From 25% up the chances fit: 36% said and 35% came, 82% and 78%, 94% and 97%. Two repairs were tried and both failed rules set beforehand: [studies/full_list](studies/full_list/README.md).
+- Because of those easy misses, live scores will look better than the backtest above.
 - Two CMEs that meet on the way are treated as if they were alone.
 
 ## Data

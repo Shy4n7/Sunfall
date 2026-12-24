@@ -1,4 +1,7 @@
-"""The test in RULES.md. Usage: python studies/full_list/test.py <folder with the full DONKI files>"""
+"""The test in RULES.md.
+
+Usage: python studies/full_list/test.py <folder with the full DONKI files>
+"""
 
 import json
 import sys
@@ -68,7 +71,7 @@ def main(folder: Path) -> None:
     text = json.dumps(results, indent=1, default=float)
     (Path(__file__).parent / "result.json").write_text(text + "\n")
     print(text)
-    frame.to_parquet("/tmp/full_frame.parquet")
+    frame.to_parquet(Paths().state / "full_list.parquet")
 
 
 if __name__ == "__main__":

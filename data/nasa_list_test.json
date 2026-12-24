@@ -1,0 +1,57 @@
+{
+ "first": "2016-01-01T23:12:00Z",
+ "last": "2026-12-10T05:53:00Z",
+ "cmes": 6571,
+ "arrivals": 411,
+ "right": 0.9527,
+ "right_if_always_no": 0.9375,
+ "close_calls": 616,
+ "close_calls_right": 0.6185,
+ "hours_off": 12.1,
+ "window_holds": null,
+ "said_and_came": [
+  {
+   "low": 0.0,
+   "high": 0.1,
+   "cmes": 5219,
+   "said": 0.0175,
+   "came": 0.0033
+  },
+  {
+   "low": 0.1,
+   "high": 0.25,
+   "cmes": 631,
+   "said": 0.1614,
+   "came": 0.0666
+  },
+  {
+   "low": 0.25,
+   "high": 0.5,
+   "cmes": 399,
+   "said": 0.3559,
+   "came": 0.3534
+  },
+  {
+   "low": 0.5,
+   "high": 0.75,
+   "cmes": 217,
+   "said": 0.6132,
+   "came": 0.5668
+  },
+  {
+   "low": 0.75,
+   "high": 0.9,
+   "cmes": 74,
+   "said": 0.8214,
+   "came": 0.7838
+  },
+  {
+   "low": 0.9,
+   "high": 1.0,
+   "cmes": 31,
+   "said": 0.9356,
+   "came": 0.9677
+  }
+ ],
+ "on_nasas_list": null
+}

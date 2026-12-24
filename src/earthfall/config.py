@@ -22,6 +22,10 @@ class Paths:
         return self.root / "data" / "seed"
 
     @property
+    def nasa_list_test(self) -> Path:
+        return self.root / "data" / "nasa_list_test.json"
+
+    @property
     def state(self) -> Path:
         return self.root / "var"
 

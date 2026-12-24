@@ -91,3 +91,13 @@ class FixedClock:
     @staticmethod
     def now(_zone):
         return NOW.tz_localize("UTC").to_pydatetime()
+
+
+def test_small_chances_are_expected_to_run_high(home):
+    """The known flaw must not ring the honesty alarm, and larger chances stay as they are."""
+    chance = pd.Series([0.05, 0.20, 0.30, 0.90])
+    got = daily._as_expected(home, chance)
+    assert (got[:2] < chance[:2] / 2).all()
+    assert (got[2:] == chance[2:]).all()
+    home.nasa_list_test.unlink()
+    assert daily._as_expected(home, chance).equals(chance)

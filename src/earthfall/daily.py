@@ -47,6 +47,19 @@ def retrain(paths: config.Paths, now: pd.Timestamp) -> bool:
     return True
 
 
+def _as_expected(paths: config.Paths, chance: pd.Series) -> pd.Series:
+    """Small chances are known to run too high on NASA's full list (studies/full_list).
+
+    The honesty alarm must ring when something changes, not for what is already known.
+    """
+    test = snapshot.read_nasa_list_test(paths)
+    if test is None:
+        return chance
+    low = [b for b in test.said_and_came if b.high <= config.CLOSE_CALL[0]]
+    said, came = (sum(b.cmes * getattr(b, part) for b in low) for part in ("said", "came"))
+    return chance.where(chance > config.CLOSE_CALL[0], chance * came / said)
+
+
 def _settled(paths: config.Paths, known: pd.DataFrame, now: pd.Timestamp) -> pd.DataFrame:
     """What the honesty and timing checks look at: the live record once it is long enough,
     and the walk-forward test until then."""
@@ -56,10 +69,12 @@ def _settled(paths: config.Paths, known: pd.DataFrame, now: pd.Timestamp) -> pd.
         len(live[live["launch"] >= begin]) >= monitor.HONEST_MINIMUM
         and live["error"].notna().sum() >= monitor.TIMING_ARRIVALS
     ):
-        return live
+        return live.assign(chance=_as_expected(paths, live["chance"]))
     test = pd.read_parquet(paths.reports / "backtest.parquet")
     kind = pipeline.live_version(paths).manifest["kind"]
-    return test.assign(chance=test[kind], error=test["travel_hours"] - test["travel"])
+    fed_live = test["launch"] >= pd.Timestamp(config.HISTORY_ENDS)
+    chance = test[kind].where(~fed_live, _as_expected(paths, test[kind]))
+    return test.assign(chance=chance, error=test["travel_hours"] - test["travel"])
 
 
 def check(paths: config.Paths, tables: Tables, now: pd.Timestamp) -> list[Alarm]:

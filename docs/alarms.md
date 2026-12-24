@@ -46,6 +46,8 @@ The limits were chosen on this same past, so expect a few more false rings than 
 
 ## Why sources are never compared with each other
 
-New CMEs from the live feed are narrower and slower than those in the history, and a simple drift alarm would have rung in autumn 2026 for no fault. For May to July 2026 both sources were compared cloud by cloud. The 59 clouds found in both have the same width and speed (median difference zero). The live feed also lists 298 more, mostly small ones, and none of them has a recorded arrival.
+New CMEs from the live feed are narrower and slower than those in the history, and a simple drift alarm would have rung in autumn 2026 for no fault. For May to July 2026 both sources were compared cloud by cloud. The 59 clouds found in both have the same width and speed (median difference zero). The live feed also lists 298 more, mostly small ones.
 
-This also means live scores will look better than the backtest: the feed holds more easy misses.
+## The honesty alarm knows one flaw
+
+On NASA's full list from 2016 to 2026 the formula expected 558 arrivals and 411 came. The excess is all in chances under 25%: the history leaves out many small CMEs that miss. See [studies/full_list](../studies/full_list/README.md). Left alone, the honesty alarm would have rung in 58 of 526 weeks for this known flaw. It now expects small chances to come true as often as they did in that test, and rings in none. That factor was learned from the same years, so new years will be a little less quiet.
