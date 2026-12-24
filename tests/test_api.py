@@ -183,10 +183,10 @@ def test_a_crash_is_counted_as_our_fault(ready, monkeypatch):
 
 
 def test_nothing_about_the_caller_is_kept(client, ready):
-    secret = "very-private-browser"
-    client.get("/v1/forecast?note=secret-query", headers={"User-Agent": secret, "X-Test": "a b"})
+    browser = "very-private-browser"
+    client.get("/v1/forecast?note=secret-query", headers={"User-Agent": browser, "X-Test": "a b"})
     stored = b"".join(p.read_bytes() for p in ready.traffic.parent.iterdir())
-    assert secret.encode() not in stored
+    assert browser.encode() not in stored
     assert b"secret-query" not in stored
 
 
