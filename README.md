@@ -1,0 +1,89 @@
+# cme-watch
+
+Will this solar storm cloud reach Earth, and when?
+
+The Sun throws out clouds of plasma called coronal mass ejections (CMEs). Most miss us. This project reads NASA's records, gives each new CME a chance of reaching Earth and a time window, and lowers that chance when the CME is overdue.
+
+**Experimental. For official forecasts, use [NOAA's Space Weather Prediction Center](https://www.swpc.noaa.gov/).**
+
+## How well it does
+
+Tested the way it would have been used: retrained every quarter on what was known that day, then scored on the CMEs that came next. January 2013 to December 2026, 4,085 CMEs, 513 arrivals.
+
+| Model | Brier score (lower is better) | AUC | Calls right |
+|---|---|---|---|
+| Same chance for every CME | 0.110 | 0.455 | 87.4% |
+| **Formula (live)** | **0.061** | **0.931** | **91.2%** |
+| Boosted trees | 0.061 | 0.925 | 91.5% |
+
+- Always saying "miss" is right 87.4% of the time, so calls right is a weak score. The Brier score is the one that decides.
+- The trees are not clearly better than the formula: Brier change +0.0004 [-0.0012, +0.0022]. The simpler model stays live.
+- On close calls (chance 25% to 75%) the formula is right 58% of the time. These are the CMEs that direction, width and speed cannot settle.
+- Arrival times are off by 15.0 hours on average. The 80% window holds 79% of arrivals.
+
+## Drift, and what was done about it
+
+CMEs of the same launch speed have reached Earth sooner since 2020 than in the decade before. A timing model that treats all years alike runs 5.4 hours late on arrivals since 2020. This one is shifted by the median error of the last year's arrivals, which leaves 1.1 hours and lowers the average error from 14.7 to 14.2 hours (375 arrivals).
+
+## How it works
+
+```
+NASA DONKI ──> raw files, never changed ──┐
+                                          ├──> clean tables ──> train ──> gate ──> live model ──> forecast
+published history (2010 to July 2026) ────┘         │                      ▲
+                                                    └──> walk-forward test ┘
+```
+
+| Step | Command | What it does |
+|---|---|---|
+| Collect | `cmewatch ingest` | Saves the last 45 days of records as they came |
+| Clean | `cmewatch build` | Checks every row, quarantines broken ones with a reason |
+| Test | `cmewatch evaluate` | Walks forward through the past and scores each model |
+| Train | `cmewatch train` | Trains a version. It goes live only if it passes the gate |
+| Forecast | `cmewatch predict` | Lists the CMEs still on their way |
+| Undo | `cmewatch rollback` | Puts the previous live version back |
+
+## The gate
+
+A new version goes live only if all of these hold on the last three years:
+
+1. The data passes its health checks.
+2. It clearly beats giving every CME the same chance.
+3. Its stated chances match what happened (gap of 0.05 at most).
+4. It expects about the right number of arrivals.
+5. Its arrival times are within 6 hours on average.
+6. A different kind of model must be clearly better than the live kind. A retrain of the same kind must not make forecasts jump.
+
+## No peeking at the future
+
+Every fact carries the time it was filed. `as_of(moment)` returns only what was known then: the latest measurement so far, and a label only once it was settled. The tests scramble everything filed after a date and check that no earlier forecast changes.
+
+## Run it
+
+Needs Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). No key is needed for this part: the history and a sample of recent NASA records are in the repo.
+
+```bash
+uv sync --locked --extra dev
+uv run cmewatch build
+uv run cmewatch evaluate
+uv run cmewatch train
+uv run cmewatch predict --as-of 2026-12-24T12:00
+uv run pytest
+```
+
+To collect live records through api.nasa.gov, set `NASA_API_KEY` to your own [free key](https://api.nasa.gov/).
+
+## Limits
+
+- **Labels come from two places.** The history uses a catalogue built from several lists. Newer CMEs use NASA's own links, which can miss some arrivals.
+- **The history has no filing times.** Cautious delays are assumed: 24 hours for measurements, 48 hours for arrivals.
+- **The history holds final, revised measurements.** Live forecasts start from the first ones, so live scores may be a little lower.
+- **About a quarter of new CMEs have no direction in NASA's records.** They cannot be forecast.
+- Two CMEs that meet on the way are treated as if they were alone.
+
+## Data
+
+- `data/history`: made by `scripts/make_history.py` from the CME arrival catalogue of M. Nedal, H. Shalaby, A. Mahrous, D. Long, C. Cuddy and P. Gallagher (2026), [doi.org/10.5281/zenodo.23785224](https://doi.org/10.5281/zenodo.23785224), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Columns were selected and renamed.
+- `data/seed`: records from [NASA's DONKI database](https://kauai.ccmc.gsfc.nasa.gov/DONKI/), May to December 2026.
+
+More on the choices made: [docs/design.md](docs/design.md).

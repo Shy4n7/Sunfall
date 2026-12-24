@@ -1,0 +1,32 @@
+# Design
+
+## Goal
+A forecast service that stays honest while it runs by itself. Anyone should be able to see what it said, what it knew, and how often it was right.
+
+## Not goals
+- Beating the models that agencies run.
+- Showing off tools. No Kubernetes, no feature store, no streaming: about 5 CMEs arrive per day.
+
+## Choices
+
+| Question | Chosen | Also considered | Why |
+|---|---|---|---|
+| Live model | Logistic formula | Boosted trees | Same score within error, and its six numbers can be read by a person |
+| Storage | Files: gzip JSON, Parquet | A database | One writer, a few thousand rows, easy to copy and compare |
+| Model store | Folder with hashes and one pointer | MLflow | Nothing to host. Swapping it later touches one file |
+| Testing the past | Walk-forward with filing times | Random split | CMEs come in clusters and labels arrive late, so a random split looks too good |
+| Uncertainty | Bootstrap over 27-day blocks | Single CMEs | Neighbours share the same Sun |
+| Timing drift | Shift by last year's median error | Train on recent years only | Keeps the shape learned from all arrivals |
+
+## Labels arrive late
+Half of the arrivals are filed within about 6 days of launch and nine in ten within about 9. A CME without an arrival counts as a miss after 14 days. If the arrival is filed later, the next build corrects it.
+
+## Failure behaviour
+- The feed is down: `ingest` stops with an error after four tries. It never reports "no CMEs".
+- Data fails its checks: no version is trained, and the live one stays.
+- A version fails the gate: it is stored with its reasons, exit code 2, and the live one stays.
+- A saved model file is changed: it is refused, because its hash no longer fits.
+
+## Next
+1. API and a public page.
+2. Daily runs, live scoring once labels settle, and alerts for missing data, dishonest chances and drift.

@@ -1,0 +1,93 @@
+"""Command line. Exit code 0 means done, 1 means something is wrong, 2 means held back."""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from datetime import UTC, date, datetime
+
+import pandas as pd
+
+from cmewatch import pipeline
+from cmewatch.config import Paths
+from cmewatch.donki import DonkiClient, DonkiError
+from cmewatch.models import KINDS
+from cmewatch.registry import Registry, RegistryError
+
+HELD_BACK = 2
+
+
+def _now() -> pd.Timestamp:
+    return pd.Timestamp(datetime.now(UTC).replace(tzinfo=None))
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="cmewatch", description=__doc__)
+    steps = parser.add_subparsers(dest="step", required=True)
+    ingest = steps.add_parser("ingest", help="save the latest DONKI records")
+    ingest.add_argument("--days", type=int, default=45)
+    steps.add_parser("build", help="turn raw records into clean tables")
+    steps.add_parser("evaluate", help="walk forward through the past and score every model")
+    train = steps.add_parser("train", help="train a version, and make it live if it passes")
+    train.add_argument("--kind", choices=sorted(KINDS), default="formula")
+    predict = steps.add_parser("predict", help="forecast the CMEs still on their way")
+    predict.add_argument(
+        "--as-of", type=pd.Timestamp, default=None, help="replay the data known at this UTC time"
+    )
+    steps.add_parser("rollback", help="go back to the previous live version")
+    steps.add_parser("status", help="show the versions and which one is live")
+    return parser
+
+
+def _run(args: argparse.Namespace, paths: Paths) -> int:
+    if args.step == "ingest":
+        pipeline.ingest(paths, DonkiClient(), date.today(), args.days)
+    elif args.step == "build":
+        pipeline.build(paths)
+    elif args.step == "evaluate":
+        result = pipeline.write_report(paths, pipeline.backtest(paths))
+        rows = {name: scores["all"] for name, scores in result["models"].items()}
+        print(pd.DataFrame(rows).T.round(4).to_string())
+        close = {name: scores["close_calls"] for name, scores in result["models"].items()}
+        print("\nclose calls\n" + pd.DataFrame(close).T.round(4).to_string())
+        print("\narrival times")
+        for label, key in (("shifted", "travel"), ("not shifted", "travel_without_shift")):
+            travel = result[key]
+            print(f"{label:<12} error {travel['mean_error']:.1f} h, bias {travel['bias']:+.1f} h")
+    elif args.step == "train":
+        frame = pd.read_parquet(paths.reports / "backtest.parquet")
+        name = pipeline.train(paths, args.kind, _now())
+        decision = pipeline.promote(paths, name, frame)
+        for check in decision.checks:
+            print(f"{'pass' if check.passed else 'FAIL'}  {check.name}: {check.detail}")
+        print(f"{name} is {'live' if decision.ship else 'held back'}")
+        return 0 if decision.ship else HELD_BACK
+    elif args.step == "predict":
+        moment = args.as_of if args.as_of is not None else _now()
+        print(pipeline.predict(paths, moment).to_string(index=False, float_format="%.2f"))
+    elif args.step == "rollback":
+        print(f"{Registry(paths.models).rollback()} is live again")
+    elif args.step == "status":
+        registry = Registry(paths.models)
+        for name in registry.versions():
+            manifest = registry.load(name).manifest
+            mark = "live" if name == registry.live() else "    "
+            print(f"{mark}  {name}  {manifest['kind']:<10} {manifest['made_at']}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    # httpx logs full addresses, and those can hold the API key.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    args = _parser().parse_args(argv)
+    try:
+        return _run(args, Paths())
+    except (DonkiError, RegistryError, RuntimeError, FileNotFoundError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

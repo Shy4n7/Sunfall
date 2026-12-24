@@ -1,0 +1,35 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install exactly what the lock file says
+        run: uv sync --locked --extra dev
+      - name: Style and types
+        run: |
+          uv run ruff format --check .
+          uv run ruff check .
+          uv run mypy
+      - name: Tests
+        run: uv run pytest --cov=cmewatch --cov-fail-under=90
+      - name: Walk through the past and apply the gate
+        run: |
+          uv run cmewatch build
+          uv run cmewatch evaluate
+          uv run cmewatch train
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evaluation
+          path: var/reports/evaluation.json

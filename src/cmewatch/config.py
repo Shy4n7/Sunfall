@@ -1,0 +1,65 @@
+"""Every number a person may want to change, in one place."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Paths:
+    """Where things live. `state` holds everything the program writes."""
+
+    root: Path = field(default_factory=lambda: Path(os.environ.get("CMEWATCH_HOME", ".")))
+
+    @property
+    def history(self) -> Path:
+        return self.root / "data" / "history" / "cmes_2010_2026.csv.gz"
+
+    @property
+    def seed(self) -> Path:
+        return self.root / "data" / "seed"
+
+    @property
+    def state(self) -> Path:
+        return self.root / "var"
+
+    @property
+    def raw(self) -> Path:
+        return self.state / "raw"
+
+    @property
+    def clean(self) -> Path:
+        return self.state / "clean"
+
+    @property
+    def models(self) -> Path:
+        return self.state / "models"
+
+    @property
+    def reports(self) -> Path:
+        return self.state / "reports"
+
+
+# A CME that has not been linked to an arrival after this many days counts as a miss.
+# The slowest trip in the history took 6.8 days, and nine in ten arrivals are filed within
+# about 9 days of launch. A later filing still corrects the label in the next build.
+LABEL_MATURITY_DAYS = 14.0
+
+# History rows carry no filing times, so these cautious delays are assumed.
+HISTORY_MEASURED_AFTER_HOURS = 24.0
+HISTORY_ARRIVAL_FILED_AFTER_HOURS = 48.0
+
+# DONKI rows replace the history from this launch date on.
+HISTORY_ENDS = "2026-07-31"
+
+# Physical limits. Rows outside them are quarantined, never silently dropped.
+SPEED_RANGE = (50.0, 4500.0)
+HALF_WIDTH_RANGE = (1.0, 90.0)
+
+# Close calls are where forecasts fail, so they are always scored on their own.
+CLOSE_CALL = (0.25, 0.75)
+
+# One solar rotation. Bootstraps resample whole blocks because CMEs come in clusters.
+BLOCK_DAYS = 27
