@@ -59,9 +59,24 @@ published history (2010 to July 2026) ────┘         │               
 | `GET /v1/control` | What the pipeline did, what it watches, and what a fault would look like |
 | `GET /v1/model` | The live version and the hash of the data it learned from |
 | `POST /v1/what-if` | The chance of an invented CME |
+| `GET /v1/watch` | Speed, errors, and how strange the questions are, over the last hour |
+| `GET /metrics` | The same requests for Prometheus |
 | `GET /health/ready` | 503 when the records were not read for 24 hours, or no model is live |
 
 The page shows a day it got right and its most confident mistake. Its control room shows every run, how close each alarm is to ringing, and drills: faults planted on purpose and passed through the real alarm code, including one that gets past it. It reads plain files, so `earthfall export` is enough to host it anywhere without a server.
+
+## Watching the API
+
+`api.html` refreshes every 5 seconds while the API runs. It watches two things:
+
+- **The service:** share of failed and refused requests, and the time 19 in 20 requests stay under.
+- **The model:** whether the clouds it is asked about look like those it learned from, how many lie outside anything it has seen, and how its answers spread against training.
+
+`python scripts/load.py http://127.0.0.1:8000 mytest 200 widths` sends clouds that are twice too wide, and the widths alarm should ring. `units` sends speeds in the wrong unit. Test traffic is kept apart from real traffic. A row holds the time, address pattern, speed, outcome and the cloud asked about, nothing about the caller, for 7 days.
+
+On two shared cores it answered 185 forecasts a second, 19 in 20 within 46 ms.
+
+These alarms show on the page and in `/metrics`. They do not open GitHub issues, because the API is not hosted yet.
 
 ```bash
 docker build -t earthfall . && docker run --rm -p 8000:8000 earthfall

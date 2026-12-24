@@ -216,6 +216,20 @@ def scores(paths: config.Paths) -> Scores:
     )
 
 
+class Shape(BaseModel):
+    lat: float
+    lon: float
+    half_width: float
+    speed: float
+
+
+def sample(known: pd.DataFrame, size: int = 200) -> list[Shape]:
+    """Real past CMEs to test the API with, always the same ones."""
+    rows = known.dropna(subset=["arrived"]).sample(size, random_state=0)
+    columns = list(Shape.model_fields)
+    return [Shape.model_validate(row) for row in rows[columns].to_dict("records")]
+
+
 def export(paths: config.Paths, moment: pd.Timestamp) -> list[Path]:
     """Write the files the page reads, so it can be hosted anywhere without a server."""
     folder = paths.site / "data"
@@ -224,6 +238,9 @@ def export(paths: config.Paths, moment: pd.Timestamp) -> list[Path]:
     for name, past in config.REPLAYS.items():
         parts[name] = replay(paths, pd.Timestamp(past))
     written = []
+    clouds = sample(as_of(Tables.load(paths.clean), moment))
+    text = "[\n" + ",\n".join(c.model_dump_json() for c in clouds) + "\n]\n"
+    (folder / "sample.json").write_text(text, encoding="utf-8")
     for name, part in parts.items():
         path = folder / f"{name}.json"
         temporary = path.with_suffix(".part")

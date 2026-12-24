@@ -62,6 +62,10 @@ class Paths:
         return self.state / "runs.jsonl"
 
     @property
+    def traffic(self) -> Path:
+        return self.state / "api" / "traffic.sqlite"
+
+    @property
     def last_read(self) -> Path:
         return self.state / "last_read.json"
 

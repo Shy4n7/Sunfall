@@ -47,3 +47,11 @@ jobs:
           curl -fsS localhost:8000/v1/replays/2024-05-10 | grep -q '"replay":true'
           curl -fsS localhost:8000/ | grep -q '<title>Earthfall</title>'
           docker exec earthfall id -u | grep -qx 10001
+      - uses: astral-sh/setup-uv@v5
+      - name: Send it traffic, good and broken
+        run: |
+          uv run --no-project --with httpx python scripts/load.py http://localhost:8000 good 200 | tee good.txt
+          uv run --no-project --with httpx python scripts/load.py http://localhost:8000 wide 200 widths | tee wide.txt
+          grep -q "failed 0, refused 0" good.txt
+          ! grep -q "strange" good.txt
+          grep -q "strange widths" wide.txt

@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from earthfall import config, pipeline, snapshot
 from earthfall.api import create_app
 from earthfall.registry import Registry
+from earthfall.traffic import Traffic
 
 from .conftest import ROOT
 
@@ -125,7 +126,10 @@ def test_without_a_model_it_says_so_and_hides_paths(home):
 def test_page_and_plain_files_agree(client, ready):
     """The page works the same from the API and from exported files."""
     assert "<title>Earthfall</title>" in client.get("/").text
-    for path in snapshot.export(ready, MOMENT):
+    exported = snapshot.export(ready, MOMENT)
+    sample = ready.site / "data" / "sample.json"
+    assert client.get("/data/sample.json").json() == json.loads(sample.read_text())
+    for path in exported:
         assert client.get(f"/data/{path.name}").json() == json.loads(path.read_text())
     assert client.get("/data/nothing.json").status_code == 404
 
@@ -133,3 +137,80 @@ def test_page_and_plain_files_agree(client, ready):
 def test_the_page_offers_every_replay():
     page = (ROOT / "site" / "index.html").read_text()
     assert set(re.findall(r'data-day="([\d-]+)"', page)) == set(config.REPLAYS)
+
+
+def ask(client, clouds, test):
+    for cloud in clouds:
+        client.post("/v1/what-if", json=cloud, headers={"X-Test": test})
+    seen = client.get("/v1/watch", params={"test": test}).json()
+    rang = [g["name"] for g in seen["gauges"] if g["value"] is not None and g["value"] > g["limit"]]
+    return seen, rang
+
+
+def test_watch_is_quiet_on_real_clouds_and_catches_broken_ones(client):
+    clouds = client.get("/data/sample.json").json()[:80]
+    seen, rang = ask(client, clouds, "fine")
+    assert (seen["requests"], seen["asked"], seen["failed"], seen["refused"]) == (80, 80, 0, 0)
+    assert not [name for name in rang if name != "slow"]
+    assert sum(seen["chances"]) == pytest.approx(1, abs=0.01)
+    assert seen["per_minute"][-1]["requests"] == 80
+
+    wide = [c | {"half_width": min(90, c["half_width"] * 2)} for c in clouds]
+    assert "strange widths" in ask(client, wide, "wide")[1]
+
+    wrong_unit = [c | {"speed": c["speed"] * 1000} for c in clouds[:30]]
+    seen, rang = ask(client, wrong_unit, "units")
+    assert (seen["refused"], seen["asked"]) == (30, 0)
+    assert "refusing" in rang
+
+
+def test_tests_never_colour_the_real_numbers(client):
+    before = client.get("/v1/watch").json()["requests"]
+    ask(client, client.get("/data/sample.json").json()[:5], "apart")
+    assert client.get("/v1/watch").json()["requests"] == before
+    client.get("/v1/forecast")
+    assert client.get("/v1/watch").json()["requests"] == before + 1
+
+
+def test_a_crash_is_counted_as_our_fault(ready, monkeypatch):
+    def crash(*_):
+        raise ValueError("broken on purpose")
+
+    broken = TestClient(create_app(ready, clock=lambda: MOMENT), raise_server_exceptions=False)
+    monkeypatch.setattr(snapshot, "scores", crash)
+    assert broken.get("/v1/scores", headers={"X-Test": "crash"}).status_code == 500
+    assert broken.get("/v1/watch", params={"test": "crash"}).json()["failed"] == 1
+
+
+def test_nothing_about_the_caller_is_kept(client, ready):
+    secret = "very-private-browser"
+    client.get("/v1/forecast?note=secret-query", headers={"User-Agent": secret, "X-Test": "a b"})
+    stored = b"".join(p.read_bytes() for p in ready.traffic.parent.iterdir())
+    assert secret.encode() not in stored
+    assert b"secret-query" not in stored
+
+
+def test_addresses_that_do_not_exist_leave_no_mark(client):
+    before = client.get("/v1/watch").json()["requests"]
+    for i in range(3):
+        client.get(f"/v1/random-{i}")
+    assert client.get("/v1/watch").json()["requests"] == before
+    assert "random" not in client.get("/metrics").text
+
+
+def test_metrics_can_be_scraped(client):
+    client.get("/v1/forecast")
+    text = client.get("/metrics").text
+    assert 'earthfall_requests_total{route="/v1/forecast",status="200"}' in text
+    assert "earthfall_request_seconds_bucket" in text
+
+
+def test_old_requests_are_deleted(tmp_path):
+    moment = [0.0]
+    traffic = Traffic(tmp_path / "t.sqlite", clock=lambda: moment[0])
+    traffic.add("real", "/v1/old", 200, 1.0, None)
+    moment[0] = 8 * 86400.0
+    for _ in range(1000):
+        traffic.add("real", "/v1/new", 200, 1.0, None)
+    assert set(traffic.read("real", 60 * 24 * 30)["route"]) == {"/v1/new"}
+    traffic.close()

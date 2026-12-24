@@ -2,17 +2,27 @@
 
 from __future__ import annotations
 
+import re
+import sqlite3
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Annotated, Literal, cast
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Path, Request, Response
+from fastapi import FastAPI, HTTPException, Path, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    CollectorRegistry,
+    Counter,
+    Histogram,
+    generate_latest,
+)
 from pydantic import BaseModel, ConfigDict, Field
 
 from earthfall import __version__, config, control, daily, pipeline, record, snapshot
@@ -20,8 +30,9 @@ from earthfall.control import Control
 from earthfall.nasa import Duel
 from earthfall.record import LiveRecord
 from earthfall.registry import RegistryError
-from earthfall.snapshot import Scores, Snapshot
+from earthfall.snapshot import Scores, Shape, Snapshot
 from earthfall.tables import Tables, as_of
+from earthfall.traffic import KEEP_DAYS, REAL, TEST_NAME, Asked, Traffic, Watch, watch
 
 KEEP_SECONDS = 60.0
 
@@ -106,7 +117,63 @@ def create_app(
     def keep_replay(moment: str) -> _Kept[Snapshot]:
         return _Kept(lambda: snapshot.replay(paths, cast(pd.Timestamp, pd.Timestamp(moment))))
 
+    def what_it_learned_from() -> pd.DataFrame:
+        model = kept_model.get()
+        moment = cast(pd.Timestamp, pd.Timestamp(model.manifest["known_as_of"]))
+        rows = as_of(Tables.load(paths.clean), moment).dropna(subset=["arrived"])
+        return rows.assign(chance=model.arrival.predict(rows))
+
+    kept_sample = _Kept(lambda: snapshot.sample(as_of(Tables.load(paths.clean), clock())))
+    kept_learned = _Kept(what_it_learned_from)
     kept_replays = {name: keep_replay(moment) for name, moment in config.REPLAYS.items()}
+
+    # Prometheus scrapes these. The page reads the same requests from `traffic`.
+    numbers = CollectorRegistry()
+    counted = Counter(
+        "earthfall_requests", "Requests answered", ["route", "status"], registry=numbers
+    )
+    timed = Histogram(
+        "earthfall_request_seconds",
+        "Time to answer",
+        ["route"],
+        buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5),
+        registry=numbers,
+    )
+    said = Histogram(
+        "earthfall_chance",
+        "Chances given to CMEs people asked about",
+        ["model"],
+        buckets=[i / 10 for i in range(1, 11)],
+        registry=numbers,
+    )
+    traffic = Traffic(paths.traffic, clock=lambda: clock().timestamp())
+
+    @app.middleware("http")
+    async def watch_requests(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        began, status = time.perf_counter(), 500
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            return response
+        finally:
+            seconds = time.perf_counter() - began
+            # The route's pattern, never the address asked for: those can be anything.
+            route = getattr(request.scope.get("route"), "path", None)
+            if route and route.startswith("/v1/") and route != "/v1/watch":
+                test = request.headers.get("x-test", "")
+                kind = f"test:{test}" if re.fullmatch(TEST_NAME, test) else REAL
+                asked = getattr(request.state, "asked", None)
+                if kind == REAL:
+                    counted.labels(route, str(status)).inc()
+                    timed.labels(route).observe(seconds)
+                    if asked:
+                        said.labels(asked.model).observe(asked.chance)
+                try:
+                    await run_in_threadpool(traffic.add, kind, route, status, seconds * 1e3, asked)
+                except sqlite3.Error as error:
+                    pipeline.log.error("could not write down a request: %s", error)
 
     @app.exception_handler(pipeline.NoLiveModelError)
     @app.exception_handler(RegistryError)
@@ -164,19 +231,35 @@ def create_app(
         return ModelCard.model_validate(kept_model.get().manifest)
 
     @app.post("/v1/what-if")
-    def what_if(cloud: WhatIf) -> WhatIfAnswer:
+    def what_if(cloud: WhatIf, request: Request) -> WhatIfAnswer:
         """Ask the live model about an invented CME."""
         model = kept_model.get()
         row = pd.DataFrame([cloud.model_dump() | {"launch": clock()}])
         hours = model.travel.predict(row)
         low, high = model.travel.interval(hours)
+        chance = round(float(model.arrival.predict(row)[0]), 4)
+        request.state.asked = Asked(model=model.name, chance=chance, **cloud.model_dump())
         return WhatIfAnswer(
             model=model.name,
-            chance=round(float(model.arrival.predict(row)[0]), 4),
+            chance=chance,
             hours=round(float(hours[0]), 1),
             hours_low=round(float(low[0]), 1),
             hours_high=round(float(high[0]), 1),
         )
+
+    @app.get("/v1/watch")
+    def get_watch(
+        test: Annotated[str | None, Query(pattern=TEST_NAME)] = None,
+        minutes: Annotated[int, Query(ge=5, le=KEEP_DAYS * 1440)] = 60,
+    ) -> Watch:
+        """How fast this API answers, what fails, and how strange the questions are."""
+        kind = f"test:{test}" if test else REAL
+        name = kept_model.get().name
+        return watch(traffic, kind, minutes, clock(), name, kept_learned.get())
+
+    @app.get("/metrics", include_in_schema=False)
+    def get_metrics() -> Response:
+        return Response(generate_latest(numbers), media_type=CONTENT_TYPE_LATEST)
 
     @app.get("/health/live")
     def is_alive() -> dict[str, str]:
@@ -198,7 +281,7 @@ def create_app(
         return Ready(status="not ready" if reasons else "ready", reasons=reasons)
 
     @app.get("/data/{name}.json", include_in_schema=False)
-    def page_data(name: str) -> Snapshot | Scores | LiveRecord | Duel | Control:
+    def page_data(name: str) -> Snapshot | Scores | LiveRecord | Duel | Control | list[Shape]:
         """The page asks for the same files whether it is hosted here or as plain files."""
         if name == "now":
             return kept_now.get()
@@ -210,6 +293,8 @@ def create_app(
             return get_duel()
         if name == "control":
             return get_control()
+        if name == "sample":
+            return kept_sample.get()
         return get_replay(name)
 
     if (paths.site / "index.html").exists():
