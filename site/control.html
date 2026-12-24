@@ -190,7 +190,7 @@ function headline() {
     $('say').textContent = `The newest run this page knows of was ${time(last)}. Either the pipeline has stopped, or this copy of the page is old.`;
   } else {
     $('head').textContent = ringing ? `${plural(ringing, 'alarm is', 'alarms are')} ringing.` : 'Everything is running.';
-    $('say').textContent = `Nobody presses a button. The last run was ${ago(gap)}, and the next one is due around ${clock(next)}.`;
+    $('say').textContent = `It runs by itself every ${room.every_hours} hours. The last run was ${ago(gap)}, and the next one is due around ${clock(next)}.`;
   }
   draw(ringing);
 }
