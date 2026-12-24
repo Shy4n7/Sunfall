@@ -1,0 +1,113 @@
+"""The live record: every forecast is written down before its outcome is known."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+from pydantic import AwareDatetime, BaseModel, Field
+
+from earthfall import config
+from earthfall.snapshot import Snapshot
+
+
+class Line(BaseModel):
+    """One forecast for one CME, as it was given."""
+
+    made_at: AwareDatetime
+    model: str
+    id: str
+    launch: AwareDatetime
+    chance: float
+    expected: AwareDatetime
+    earliest: AwareDatetime
+    latest: AwareDatetime
+
+
+class LiveRecord(BaseModel):
+    """How the forecasts given so far turned out. Only the first one for each CME counts."""
+
+    since: AwareDatetime
+    forecast: int = Field(description="CMEs launched since then and forecast")
+    waiting: int = Field(description="outcome not known yet")
+    settled: int
+    came: int
+    expected_to_come: float = Field(description="sum of the chances given to the settled ones")
+    hours_off: float | None = Field(None, description="average error of the arrival times")
+    too_late: int = Field(0, description="had already arrived when first forecast")
+    unannounced: int = Field(0, description="arrived without ever being forecast")
+
+
+def write(folder: Path, shown: Snapshot) -> Path:
+    """Add the forecasts to this month's file. Earlier lines are never touched."""
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{shown.as_of:%Y-%m}.jsonl"
+    lines = [
+        Line(
+            made_at=shown.as_of,
+            model=shown.model,
+            id=c.id,
+            launch=c.launch,
+            chance=c.chance_now,
+            expected=c.expected,
+            earliest=c.earliest,
+            latest=c.latest,
+        ).model_dump_json()
+        for c in shown.clouds
+    ]
+    with path.open("a", encoding="utf-8") as out:
+        out.writelines(f"{line}\n" for line in lines)
+    return path
+
+
+def read(folder: Path) -> pd.DataFrame:
+    """Every forecast ever given, oldest first. Times are UTC without a zone, as in the tables."""
+    rows = [
+        Line.model_validate_json(line).model_dump()
+        for path in sorted(folder.glob("*.jsonl"))
+        for line in path.read_text(encoding="utf-8").splitlines()
+    ]
+    table = pd.DataFrame(rows, columns=list(Line.model_fields))
+    for name in ("made_at", "launch", "expected", "earliest", "latest"):
+        table[name] = pd.to_datetime(table[name], utc=True).dt.tz_localize(None)
+    return table.sort_values("made_at", kind="stable", ignore_index=True)
+
+
+def outcomes(log: pd.DataFrame, known: pd.DataFrame) -> pd.DataFrame:
+    """The first forecast of each CME launched since the log began, with its outcome if known.
+
+    CMEs already on their way when the log began are left out: they had a head start.
+    """
+    first = log.drop_duplicates("id", keep="first")
+    first = first[first["launch"] >= log["made_at"].min()]
+    truth = known[["cme_id", "arrived", "arrival"]].rename(columns={"cme_id": "id"})
+    joined = first.merge(truth, on="id", how="left")
+    joined["error"] = (joined["arrival"] - joined["expected"]).dt.total_seconds() / 3600
+    # A forecast given after the arrival says nothing about timing.
+    joined.loc[joined["arrival"] <= joined["made_at"], "error"] = float("nan")
+    return joined
+
+
+def export(paths: config.Paths, known: pd.DataFrame) -> Path:
+    path = paths.site / "data" / "record.json"
+    path.write_text(summary(read(paths.log), known).model_dump_json(indent=1) + "\n")
+    return path
+
+
+def summary(log: pd.DataFrame, known: pd.DataFrame) -> LiveRecord:
+    since = log["made_at"].min()
+    joined = outcomes(log, known)
+    settled = joined.dropna(subset=["arrived"])
+    arrived = known[known["arrival"].notna() & (known["launch"] >= since)]
+    errors = settled["error"].dropna().abs()
+    return LiveRecord(
+        since=since.tz_localize("UTC").to_pydatetime(),
+        forecast=len(joined),
+        waiting=int(joined["arrived"].isna().sum()),
+        settled=len(settled),
+        came=int(settled["arrived"].sum()),
+        expected_to_come=round(float(settled["chance"].sum()), 1),
+        hours_off=round(float(errors.mean()), 1) if len(errors) else None,
+        too_late=int((joined["arrival"] <= joined["made_at"]).sum()),
+        unannounced=int((~arrived["cme_id"].isin(log["id"])).sum()),
+    )

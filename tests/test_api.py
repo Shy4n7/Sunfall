@@ -98,12 +98,16 @@ def test_model_card_matches_the_live_version(client):
     assert re.fullmatch(r"[0-9a-f]{64}", card["data_sha256"])
 
 
-def test_ready_only_while_records_keep_coming(client, ready):
+def test_no_record_before_the_first_run(client):
+    assert client.get("/v1/record").status_code == 404
+
+
+def test_ready_only_while_records_are_read(client, ready):
     assert client.get("/health/ready").json() == {"status": "ready", "reasons": []}
     later = TestClient(create_app(ready, clock=lambda: MOMENT + pd.Timedelta(days=4)))
     answer = later.get("/health/ready")
     assert answer.status_code == 503
-    assert "no new record" in answer.json()["reasons"][0]
+    assert "not read" in answer.json()["reasons"][0]
     assert later.get("/health/live").status_code == 200
 
 

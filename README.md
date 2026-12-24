@@ -36,12 +36,13 @@ published history (2010 to July 2026) ────┘         │               
 
 | Step | Command | What it does |
 |---|---|---|
-| Collect | `earthfall ingest` | Saves the last 45 days of records as they came |
+| Collect | `earthfall ingest` | Saves every new or edited record of the last 45 days as it came |
 | Clean | `earthfall build` | Checks every row, quarantines broken ones with a reason |
 | Test | `earthfall evaluate` | Walks forward through the past and scores each model |
 | Train | `earthfall train` | Trains a version. It goes live only if it passes the gate |
 | Forecast | `earthfall predict` | Lists the CMEs still on their way |
 | Show | `earthfall serve` | Runs the API and the page |
+| All of it | `earthfall run` | What the schedule does every six hours |
 | Undo | `earthfall rollback` | Puts the previous live version back |
 
 ## The API and the page
@@ -53,15 +54,24 @@ published history (2010 to July 2026) ────┘         │               
 | `GET /v1/forecast` | Every recent CME, its chance and its window |
 | `GET /v1/replays/2024-05-10` | A past forecast made with only what was known then, and what happened |
 | `GET /v1/scores` | How often forecasts like these were right |
+| `GET /v1/record` | How the forecasts given so far turned out |
 | `GET /v1/model` | The live version and the hash of the data it learned from |
 | `POST /v1/what-if` | The chance of an invented CME |
-| `GET /health/ready` | 503 when no new record came for 48 hours, or no model is live |
+| `GET /health/ready` | 503 when the records were not read for 24 hours, or no model is live |
 
 The page shows a day it got right and its most confident mistake. It reads plain files, so `earthfall export` is enough to host it anywhere without a server.
 
 ```bash
 docker build -t earthfall . && docker run --rm -p 8000:8000 earthfall
 ```
+
+## Running by itself
+
+`.github/workflows/forecast.yml` runs every six hours: collect, forecast, write down, check. Once a week it also trains a new version, which goes live only if it passes the gate.
+
+- **Everything it writes goes to the `state` branch**, one commit per run. So every forecast has a time on it, given before the outcome was known.
+- **Only the first forecast of each CME counts** in the live record. Later, wiser ones do not improve it. CMEs already flying when the log began are left out.
+- **Alarms become GitHub issues**, and close by themselves. Each was tried on 12 years of past data and against planted faults: [docs/alarms.md](docs/alarms.md).
 
 ## The gate
 
@@ -99,6 +109,7 @@ To collect live records through api.nasa.gov, set `NASA_API_KEY` to your own [fr
 - **The history has no filing times.** Cautious delays are assumed: 24 hours for measurements, 48 hours for arrivals.
 - **The history holds final, revised measurements.** Live forecasts start from the first ones, so live scores may be a little lower.
 - **About a quarter of new CMEs have no direction in NASA's records.** They cannot be forecast.
+- **The live feed lists many small CMEs that the history leaves out.** They almost never arrive, so live scores will look better than the backtest.
 - Two CMEs that meet on the way are treated as if they were alone.
 
 ## Data

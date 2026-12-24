@@ -94,6 +94,7 @@ header a{min-height:44px;display:inline-flex;align-items:center}
 .key{display:flex;flex-wrap:wrap;gap:4px 26px;color:var(--dim)}
 .key i,.key b{display:inline-block;vertical-align:middle;margin-right:10px}
 .key i{width:26px;height:12px;background:var(--w)}.key b{width:2px;height:20px;background:var(--o)}
+#live{margin-top:72px}
 .how{display:grid;gap:44px;padding-top:96px;padding-bottom:96px}
 .how p{margin-top:14px}
 @media(min-width:900px){.how{grid-template-columns:1fr 1fr;column-gap:6vw}}
@@ -106,6 +107,11 @@ footer p+p{margin-top:12px}
   <div id="bins"></div>
   <div class="key"><span><i></i>how many really came</span><span><b></b>what it said, on average</span></div>
   <p id="trust2"></p>
+  <div id="live" hidden>
+    <h2>Its record since it went live</h2>
+    <p id="live1"></p>
+    <p class="dim">Every forecast is written down before anyone knows the outcome, and never changed afterwards.</p>
+  </div>
 </section>
 
 <section class="how">
@@ -256,9 +262,9 @@ function words() {
   }
   else say = `The Sun throws out clouds of hot gas, and most miss us. The best chance right now is ${pct(best.chance_now)}.`;
   $('head').textContent = head; $('say').textContent = say;
-  const old = (Date.now() - new Date(shown.data_through)) / 36e5;
+  const old = (Date.now() - new Date(shown.checked_at)) / 36e5;
   $('old').hidden = shown.replay || old < shown.stale_after_hours;
-  if (!$('old').hidden) $('old').textContent = `This forecast is old. Its newest record is from ${time(shown.data_through)}, so newer clouds are missing.`;
+  if (!$('old').hidden) $('old').textContent = `This forecast is old. NASA's records were last read ${time(shown.checked_at)}, so newer clouds may be missing.`;
   $('listhead').textContent = shown.replay ? 'What it said, and what happened' : 'Every cloud from the past week';
   $('listsay').textContent = `As known ${time(shown.as_of)}, in your time zone.`
     + (shown.replay ? ' It was trained only on what was known by then.' : '')
@@ -301,9 +307,23 @@ async function trust() {
   $('trust2').textContent = `It is a little too sure at the top: when it said ${pct(top.said)}, ${pct(top.came)} came. The hard ones stay hard. When the chance is between 25% and 75%, its yes or no is right only ${Math.round(s.close_calls_right * 100)}% of the time. Arrival times are off by ${Math.round(s.hours_off)} hours on average.`;
 }
 
+async function live() {
+  const r = await get('record'), day = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'long', year: 'numeric'}).format(new Date(r.since));
+  let text = `Running since ${day}. `;
+  if (!r.forecast) text += 'No new cloud with a known direction has left the Sun since then.';
+  else if (!r.settled) text += `${plural(r.forecast, 'cloud', 'clouds')} forecast so far. None has a known outcome yet, because a miss only counts as a miss after 14 days.`;
+  else {
+    text += `Of the ${plural(r.settled, 'cloud', 'clouds')} with a known outcome, it expected ${r.expected_to_come} to come and ${r.came} came.`;
+    if (r.hours_off !== null) text += ` Its arrival times were off by ${Math.round(r.hours_off)} hours on average.`;
+    if (r.unannounced) text += ` ${plural(r.unannounced, 'arrival', 'arrivals')} came with no forecast at all.`;
+  }
+  $('live1').textContent = text; $('live').hidden = false;
+}
+
 document.querySelectorAll('.days button').forEach(b => b.addEventListener('click', () => show(b.dataset.day)));
 $('more').addEventListener('click', () => { all = true; rows(); pick(picked); });
 show('now');
+live().catch(() => {}); // a copy that never ran by itself has no record
 trust().catch(error => { document.querySelector('.trust').hidden = true; console.error(error); });
 }
 </script>

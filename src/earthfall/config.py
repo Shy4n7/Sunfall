@@ -42,6 +42,18 @@ class Paths:
         return self.state / "reports"
 
     @property
+    def log(self) -> Path:
+        return self.state / "forecasts"
+
+    @property
+    def alarms(self) -> Path:
+        return self.state / "alarms.json"
+
+    @property
+    def last_read(self) -> Path:
+        return self.state / "last_read.json"
+
+    @property
     def site(self) -> Path:
         return self.root / "site"
 
@@ -71,8 +83,15 @@ BLOCK_DAYS = 27
 # CMEs older than this are left out of a forecast. The slowest known trip took 6.8 days.
 FORECAST_DAYS = 7
 
-# About four CMEs are recorded per day, so a gap this long means the feed has stopped.
-STALE_AFTER_HOURS = 48.0
+# The feed is read every six hours. After this long without success, the forecast counts as old.
+STALE_AFTER_HOURS = 24.0
+
+# The feed answers but holds nothing new. The longest such spell since July 2026 was 5 days.
+SILENT_AFTER_DAYS = 7.0
+
+# A new version is trained this often. If the gate keeps refusing, someone should look.
+RETRAIN_AFTER_DAYS = 7.0
+MODEL_OLD_AFTER_DAYS = 28.0
 
 # Past moments shown on the page: one it got right and one it got wrong. Times are UTC.
 REPLAYS = {

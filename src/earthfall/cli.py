@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 import pandas as pd
 import uvicorn
 
-from earthfall import pipeline, snapshot
+from earthfall import daily, monitor, pipeline, snapshot
 from earthfall.api import create_app
 from earthfall.config import Paths
 from earthfall.donki import DonkiClient, DonkiError
 from earthfall.models import KINDS
+from earthfall.notify import Issues
 from earthfall.registry import Registry, RegistryError
 
 HELD_BACK = 2
@@ -42,6 +44,8 @@ def _parser() -> argparse.ArgumentParser:
     serve = steps.add_parser("serve", help="run the API and the page")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
+    steps.add_parser("run", help="everything the schedule does, once")
+    steps.add_parser("notify", help="turn the alarms of the last run into GitHub issues")
     steps.add_parser("rollback", help="go back to the previous live version")
     steps.add_parser("status", help="show the versions and which one is live")
     return parser
@@ -49,7 +53,7 @@ def _parser() -> argparse.ArgumentParser:
 
 def _run(args: argparse.Namespace, paths: Paths) -> int:
     if args.step == "ingest":
-        pipeline.ingest(paths, DonkiClient(), date.today(), args.days)
+        pipeline.ingest(paths, DonkiClient(), _now(), args.days)
     elif args.step == "build":
         pipeline.build(paths)
     elif args.step == "evaluate":
@@ -79,6 +83,16 @@ def _run(args: argparse.Namespace, paths: Paths) -> int:
             print(path)
     elif args.step == "serve":
         uvicorn.run(create_app(paths), host=args.host, port=args.port)
+    elif args.step == "run":
+        done = daily.run(paths, DonkiClient(), _now())
+        best = max((c.chance_now for c in done.shown.clouds), default=0.0)
+        print(f"{len(done.shown.clouds)} CMEs forecast, best chance {best:.0%}")
+        print("trained a new version" if done.retrained else "no training due")
+        print("\n".join(f"alarm: {a.name}: {a.text}" for a in done.alarms) or "no alarms")
+    elif args.step == "notify":
+        Issues(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_TOKEN"]).sync(
+            monitor.load(paths.alarms)
+        )
     elif args.step == "rollback":
         print(f"{Registry(paths.models).rollback()} is live again")
     elif args.step == "status":

@@ -19,15 +19,17 @@ A forecast service that stays honest while it runs by itself. Anyone should be a
 | Timing drift | Shift by last year's median error | Train on recent years only | Keeps the shape learned from all arrivals |
 | API and page | One snapshot shape for both | A separate page backend | They cannot disagree, and the page also works as plain files |
 | Old data | Page and `/health/ready` say so | Keep showing the last forecast | An old "nothing is coming" is the most dangerous wrong answer |
+| Schedule | GitHub Actions, every six hours | A server with cron | Free, logged, and a failed run sends an email. Fast CMEs take under a day, so once a day is too rare |
+| State | A git branch | A database or bucket | The history of commits shows that no forecast was changed later |
 
 ## Labels arrive late
 Half of the arrivals are filed within about 6 days of launch and nine in ten within about 9. A CME without an arrival counts as a miss after 14 days. If the arrival is filed later, the next build corrects it.
 
 ## Failure behaviour
-- The feed is down: `ingest` stops with an error after four tries. It never reports "no CMEs".
+- The feed is down: `ingest` stops with an error after four tries. It never reports "no CMEs". The scheduled run goes on with what it has, and an alarm rings after 24 hours.
 - Data fails its checks: no version is trained, and the live one stays.
 - A version fails the gate: it is stored with its reasons, exit code 2, and the live one stays.
 - A saved model file is changed: it is refused, because its hash no longer fits.
 
 ## Next
-1. Daily runs, live scoring once labels settle, and alerts for missing data, dishonest chances and drift.
+Compare the live record with NASA's own arrival warnings for the same CMEs.

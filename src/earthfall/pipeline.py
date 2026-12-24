@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import date, timedelta
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -30,15 +28,37 @@ class NoLiveModelError(RuntimeError):
     """Nothing has passed the gate yet, so there is nothing to forecast with."""
 
 
-def ingest(paths: config.Paths, client: DonkiClient, today: date, days: int = 45) -> list[Path]:
-    """Save the last `days` of records. The window overlaps so that late edits are caught."""
-    start, end = (today - timedelta(days=days)).isoformat(), today.isoformat()
-    saved = []
-    for endpoint in ENDPOINTS:
-        body = client.fetch(endpoint, start, end)
-        saved.append(save_raw(paths.raw, endpoint, start, end, body))
-        log.info("%s: %d records", endpoint, len(body))
+def ingest(paths: config.Paths, client: DonkiClient, now: pd.Timestamp, days: int = 45) -> int:
+    """Save every record of the last `days` that is new or was edited, and return how many.
+
+    The window overlaps so that late edits are caught. Nothing is saved twice.
+    """
+    start, end = f"{now - pd.Timedelta(days=days):%Y-%m-%d}", f"{now:%Y-%m-%d}"
+    # Read everything first: half a refresh could show a CME without its arrival.
+    answers = {endpoint: client.fetch(endpoint, start, end) for endpoint in ENDPOINTS}
+    saved = 0
+    for endpoint, body in answers.items():
+        seen = {_text(row) for row in load_raw([paths.seed, paths.raw], endpoint)}
+        fresh = [row for row in body if _text(row) not in seen]
+        if fresh:
+            save_raw(paths.raw, endpoint, start, end, fresh)
+        saved += len(fresh)
+        log.info("%s: %d records, %d new or edited", endpoint, len(body), len(fresh))
+    paths.last_read.parent.mkdir(parents=True, exist_ok=True)
+    paths.last_read.write_text(json.dumps({"at": now.isoformat(timespec="seconds")}) + "\n")
     return saved
+
+
+def _text(row: dict[str, Any]) -> str:
+    return json.dumps(row, sort_keys=True)
+
+
+def checked_at(paths: config.Paths) -> pd.Timestamp:
+    """When the feed was last read with success. A fresh copy has only the seed."""
+    if paths.last_read.exists():
+        return pd.Timestamp(json.loads(paths.last_read.read_text())["at"])
+    stamps = [path.name.split("__")[1][:15] for path in paths.seed.glob("CME_*.json.gz")]
+    return pd.to_datetime(max(stamps), format="%Y%m%dT%H%M%S")
 
 
 def build(paths: config.Paths) -> Tables:

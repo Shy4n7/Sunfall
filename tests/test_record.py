@@ -1,0 +1,97 @@
+from datetime import UTC, datetime
+
+import pandas as pd
+import pytest
+
+from earthfall import record
+from earthfall.snapshot import Cloud, Snapshot
+
+
+def at(day, hour=0):
+    return datetime(2027, 1, day, hour, tzinfo=UTC)
+
+
+def cloud(name, launch, chance, expected):
+    return Cloud(
+        id=name,
+        launch=launch,
+        lat=0,
+        lon=0,
+        half_width=30,
+        speed=500,
+        chance_at_launch=chance,
+        chance_now=chance,
+        expected=expected,
+        earliest=expected,
+        latest=expected,
+    )
+
+
+def shown(moment, *clouds):
+    return Snapshot(
+        as_of=moment,
+        checked_at=moment,
+        data_through=moment,
+        replay=False,
+        model="v0001",
+        arrivals_learned_from=1,
+        clouds=list(clouds),
+        without_direction=0,
+    )
+
+
+@pytest.fixture
+def log(tmp_path):
+    early = cloud("already flying", datetime(2026, 12, 30, tzinfo=UTC), 0.9, at(3))
+    record.write(tmp_path, shown(at(1), early))
+    record.write(
+        tmp_path, shown(at(3), cloud("hit", at(2), 0.6, at(5)), cloud("miss", at(2), 0.1, at(6)))
+    )
+    # A later, wiser forecast must not improve the record.
+    record.write(
+        tmp_path,
+        shown(at(4), cloud("hit", at(2), 0.99, at(5, 12)), cloud("late", at(3), 0.3, at(6))),
+    )
+    return tmp_path
+
+
+def truth(**arrivals):
+    names = ["already flying", "hit", "miss", "late", "never forecast"]
+    launch = [
+        pd.Timestamp("2026-12-30"),
+        *[pd.Timestamp("2027-01-02")] * 2,
+        *[pd.Timestamp("2027-01-03")] * 2,
+    ]
+    known = pd.DataFrame({"cme_id": names, "launch": launch})
+    known["arrival"] = [
+        pd.Timestamp(arrivals[n.split()[0]]) if n.split()[0] in arrivals else pd.NaT for n in names
+    ]
+    known["arrived"] = known["arrival"].notna().astype(float)
+    return known
+
+
+def test_only_the_first_forecast_counts(log):
+    known = truth(
+        already="2027-01-03", hit="2027-01-05T10:00", late="2027-01-03T20:00", never="2027-01-06"
+    )
+    got = record.summary(record.read(log), known)
+    assert (got.forecast, got.waiting, got.settled, got.came) == (3, 0, 3, 2)
+    assert got.expected_to_come == pytest.approx(1.0)
+    assert got.hours_off == 10.0  # only the one forecast made before its arrival
+    assert got.too_late == 1
+    assert got.unannounced == 1
+
+
+def test_nothing_is_counted_before_it_settles(log):
+    known = truth().assign(arrived=float("nan"))
+    got = record.summary(record.read(log), known)
+    assert (got.waiting, got.settled, got.hours_off) == (3, 0, None)
+
+
+def test_writing_only_ever_adds(log):
+    path = log / "2027-01.jsonl"
+    before = path.read_text()
+    record.write(log, shown(at(5), cloud("new", at(5), 0.2, at(8))))
+    assert path.read_text().startswith(before)
+    record.write(log, shown(datetime(2027, 2, 1, tzinfo=UTC)))
+    assert len(record.read(log)) == 6

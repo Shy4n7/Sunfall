@@ -15,9 +15,11 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from earthfall import __version__, config, pipeline, snapshot
+from earthfall import __version__, config, pipeline, record, snapshot
+from earthfall.record import LiveRecord
 from earthfall.registry import RegistryError
 from earthfall.snapshot import Scores, Snapshot
+from earthfall.tables import Tables, as_of
 
 KEEP_SECONDS = 60.0
 
@@ -90,6 +92,9 @@ def create_app(
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"])
     kept_now = _Kept(lambda: snapshot.now(paths, clock()))
     kept_scores = _Kept(lambda: snapshot.scores(paths))
+    kept_record = _Kept(
+        lambda: record.summary(record.read(paths.log), as_of(Tables.load(paths.clean), clock()))
+    )
     kept_model = _Kept(lambda: pipeline.live_version(paths))
 
     def keep_replay(moment: str) -> _Kept[Snapshot]:
@@ -127,6 +132,13 @@ def create_app(
         """How often forecasts like these were right."""
         return kept_scores.get()
 
+    @app.get("/v1/record")
+    def get_record() -> LiveRecord:
+        """How the forecasts given so far turned out."""
+        if not any(paths.log.glob("*.jsonl")):
+            raise HTTPException(404, "no forecast has been written down yet")
+        return kept_record.get()
+
     @app.get("/v1/model")
     def get_model() -> ModelCard:
         """The version that is live, and exactly what it was made from."""
@@ -158,7 +170,7 @@ def create_app(
         reasons = []
         try:
             if kept_now.get().stale:
-                reasons.append(f"no new record for over {config.STALE_AFTER_HOURS:.0f} hours")
+                reasons.append(f"records not read for over {config.STALE_AFTER_HOURS:.0f} hours")
         except (pipeline.NoLiveModelError, RegistryError):
             reasons.append("no usable live model")
         except FileNotFoundError:
@@ -167,12 +179,14 @@ def create_app(
         return Ready(status="not ready" if reasons else "ready", reasons=reasons)
 
     @app.get("/data/{name}.json", include_in_schema=False)
-    def page_data(name: str) -> Snapshot | Scores:
+    def page_data(name: str) -> Snapshot | Scores | LiveRecord:
         """The page asks for the same files whether it is hosted here or as plain files."""
         if name == "now":
             return kept_now.get()
         if name == "scores":
             return kept_scores.get()
+        if name == "record":
+            return get_record()
         return get_replay(name)
 
     if (paths.site / "index.html").exists():

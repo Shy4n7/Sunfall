@@ -38,6 +38,7 @@ class Snapshot(BaseModel):
     """The state of the forecast at one moment."""
 
     as_of: AwareDatetime
+    checked_at: AwareDatetime = Field(description="when NASA's records were last read")
     data_through: AwareDatetime = Field(description="filing time of the newest record used")
     stale_after_hours: float = config.STALE_AFTER_HOURS
     replay: bool = Field(description="true when this is a past moment, with the outcome added")
@@ -48,7 +49,7 @@ class Snapshot(BaseModel):
 
     @property
     def stale(self) -> bool:
-        return (self.as_of - self.data_through).total_seconds() > self.stale_after_hours * 3600
+        return (self.as_of - self.checked_at).total_seconds() > self.stale_after_hours * 3600
 
 
 def _utc(value: Any) -> datetime:
@@ -94,6 +95,7 @@ def now(paths: config.Paths, moment: pd.Timestamp, days: int = config.FORECAST_D
     table = pipeline.forecast(as_of(tables, moment), model.arrival, model.travel, moment, days)
     return Snapshot(
         as_of=_utc(moment),
+        checked_at=_utc(pipeline.checked_at(paths)),
         data_through=_through(tables, moment),
         replay=False,
         model=model.name,
@@ -111,6 +113,7 @@ def replay(paths: config.Paths, moment: pd.Timestamp, days: int = config.FORECAS
     came = dict(zip(tables.arrivals["cme_id"], tables.arrivals["arrival"], strict=True))
     return Snapshot(
         as_of=_utc(moment),
+        checked_at=_utc(moment),
         data_through=_through(tables, moment),
         replay=True,
         model="formula, trained up to this moment",

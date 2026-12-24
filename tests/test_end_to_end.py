@@ -1,7 +1,6 @@
 """The real commands on the real history, in a private folder. No network."""
 
 import json
-from datetime import date
 
 import httpx
 import pandas as pd
@@ -45,7 +44,11 @@ def test_ingest_adds_a_new_cme(home):
             lambda r: httpx.Response(200, json=[new] if r.url.path.endswith("CME") else [])
         )
     )
-    pipeline.ingest(home, DonkiClient(http, api_key=""), date(2026, 12, 24))
+    now = pd.Timestamp("2026-12-24T12:00")
+    assert pipeline.ingest(home, DonkiClient(http, api_key=""), now) == 1
+    assert pipeline.ingest(home, DonkiClient(http, api_key=""), now) == 0  # nothing saved twice
+    assert len(list(home.raw.glob("*"))) == 1
+    assert pipeline.checked_at(home) == now
     assert new["activityID"] in set(pipeline.build(home).measurements["cme_id"])
 
 

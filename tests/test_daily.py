@@ -1,0 +1,93 @@
+"""The unattended run on the real history, with a made-up feed."""
+
+import json
+
+import httpx
+import pandas as pd
+import pytest
+
+from earthfall import daily, pipeline, record
+from earthfall.donki import DonkiClient
+from earthfall.registry import Registry
+
+NOW = pd.Timestamp("2026-12-24T18:00")
+FAST = {
+    "activityID": "2026-12-24T19:00:00-CME-001",
+    "startTime": "2026-12-24T19:00Z",
+    "cmeAnalyses": [
+        {
+            "isMostAccurate": True,
+            "latitude": 0.0,
+            "longitude": 0.0,
+            "halfAngle": 50.0,
+            "speed": 1500.0,
+            "submissionTime": "2026-12-24T22:00Z",
+        }
+    ],
+}
+SHOCK = {
+    "activityID": "2026-12-26T09:00:00-IPS-001",
+    "location": "Earth",
+    "eventTime": "2026-12-26T09:00Z",
+    "submissionTime": "2026-12-26T12:00Z",
+    "linkedEvents": [{"activityID": FAST["activityID"]}],
+}
+
+
+def feed(cmes=(), shocks=(), status=200):
+    def answer(request):
+        body = cmes if request.url.path.endswith("CME") else shocks
+        return httpx.Response(status, json=list(body))
+
+    http = httpx.Client(transport=httpx.MockTransport(answer))
+    return DonkiClient(http, api_key="", sleep=lambda _: None)
+
+
+@pytest.fixture(autouse=True)
+def quick(monkeypatch):
+    """A short backtest. The full one has its own test."""
+    full = pipeline.backtest
+    monkeypatch.setattr(pipeline, "backtest", lambda paths: full(paths, start="2024-01-01"))
+
+
+def test_a_cloud_from_launch_to_outcome(home, monkeypatch):
+    (home.root / "site").mkdir()
+    monkeypatch.setattr("earthfall.registry.datetime", FixedClock)
+
+    first = daily.run(home, feed(), NOW)
+    assert first.retrained
+    assert Registry(home.models).live() == "v0001"
+
+    second = daily.run(home, feed([FAST]), NOW + pd.Timedelta(hours=6))
+    assert not second.retrained  # a week has not passed
+    assert second.shown.clouds[0].id == FAST["activityID"]
+    assert second.shown.clouds[0].chance_now > 0.9
+    shown = json.loads((home.site / "data" / "record.json").read_text())
+    assert (shown["forecast"], shown["waiting"]) == (1, 1)
+
+    third = daily.run(home, feed([FAST], [SHOCK]), NOW + pd.Timedelta(days=2))
+    assert FAST["activityID"] not in [c.id for c in third.shown.clouds]
+    shown = json.loads((home.site / "data" / "record.json").read_text())
+    assert (shown["settled"], shown["came"], shown["unannounced"]) == (1, 1, 0)
+    assert shown["hours_off"] < 24
+    assert record.read(home.log)["made_at"].nunique() == 3
+
+
+def test_a_dead_feed_rings_after_a_day_and_keeps_the_forecast(home, monkeypatch):
+    (home.root / "site").mkdir()
+    monkeypatch.setattr("earthfall.registry.datetime", FixedClock)
+    daily.run(home, feed(), NOW)
+    soon = daily.run(home, feed(status=503), NOW + pd.Timedelta(hours=6))
+    assert soon.alarms == []
+    late = daily.run(home, feed(status=503), NOW + pd.Timedelta(hours=30))
+    assert [a.name for a in late.alarms] == ["feed down"]
+    assert late.shown.stale
+    assert late.shown.clouds
+
+
+class FixedClock:
+    """The version was made at the time of the first run, not at the time of the test."""
+
+    @staticmethod
+    def now(_zone):
+        return NOW.tz_localize("UTC").to_pydatetime()
