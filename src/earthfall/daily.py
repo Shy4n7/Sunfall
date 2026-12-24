@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass
 
 import pandas as pd
 
-from earthfall import config, monitor, nasa, pipeline, record, snapshot
+from earthfall import config, control, monitor, nasa, pipeline, record, snapshot
 from earthfall.donki import DonkiClient, DonkiError, load_raw
-from earthfall.monitor import Alarm
+from earthfall.monitor import Alarm, Gauge
 from earthfall.registry import Registry
-from earthfall.tables import Tables, as_of, health
+from earthfall.tables import MAX_BROKEN, Tables, as_of, broken_share, health
 
 log = logging.getLogger("earthfall")
 
@@ -77,28 +78,50 @@ def _settled(paths: config.Paths, known: pd.DataFrame, now: pd.Timestamp) -> pd.
     return test.assign(chance=chance, error=test["travel_hours"] - test["travel"])
 
 
-def check(paths: config.Paths, tables: Tables, now: pd.Timestamp) -> list[Alarm]:
+def gauges(
+    paths: config.Paths, tables: Tables, now: pd.Timestamp, checked_at: pd.Timestamp
+) -> list[Gauge]:
+    """Everything that is watched, with its limit. The alarms are the ones above it."""
     known = as_of(tables, now)
     settled = _settled(paths, known, now).sort_values("launch")
     begin = now - pd.Timedelta(days=monitor.HONEST_DAYS)
     seen = tables.measurements["measured_at"]
     registry = Registry(paths.models)
     age = _age_days(registry, registry.live(), now)
-    old = [Alarm("model is old", f"No new version has passed the gate for {age:.0f} days.")]
+    problems = health(tables, now)
+    broken = broken_share(tables) * 100
     return [
-        *monitor.feed(pipeline.checked_at(paths), seen[seen <= now].max(), now),
-        *(Alarm("bad data", problem) for problem in health(tables, now)[:1]),
-        *monitor.shape(tables.measurements, now),
-        *monitor.honest(settled[settled["launch"] >= begin]),
-        *monitor.timing(settled["error"]),
-        *(old if age > config.MODEL_OLD_AFTER_DAYS else []),
+        *monitor.read_feed(checked_at, seen[seen <= now].max(), now),
+        Gauge(
+            "bad data",
+            "Broken rows, percent",
+            # Any failed health check rings, also those that are not about broken rows.
+            round(max(broken, 100.0 if problems else 0.0), 2),
+            MAX_BROKEN * 100,
+            problems[0] if problems else "The tables pass their health checks.",
+        ),
+        *monitor.read_shape(tables.measurements, now),
+        monitor.read_honest(settled[settled["launch"] >= begin]),
+        monitor.read_timing(settled["error"]),
+        Gauge(
+            "model is old",
+            "Days since a version passed the gate",
+            round(age, 1),
+            config.MODEL_OLD_AFTER_DAYS,
+            f"No new version has passed the gate for {age:.0f} days.",
+        ),
     ]
 
 
-def run(paths: config.Paths, client: DonkiClient, now: pd.Timestamp) -> Done:
+def run(
+    paths: config.Paths, client: DonkiClient, now: pd.Timestamp, trigger: str = "by hand"
+) -> Done:
+    began = time.monotonic()
+    saved, feed_ok = 0, True
     try:
-        pipeline.ingest(paths, client, now)
+        saved = pipeline.ingest(paths, client, now)
     except DonkiError as error:
+        feed_ok = False
         # One bad hour at NASA is normal. The feed alarm rings if it lasts.
         log.warning("could not read the feed: %s", error)
     try:
@@ -115,10 +138,26 @@ def run(paths: config.Paths, client: DonkiClient, now: pd.Timestamp) -> Done:
     record.write(paths.log, shown)
     runs = nasa.first_runs(load_raw([paths.seed, paths.raw], nasa.ENDPOINT), now)
     nasa.write(paths.nasa_log, runs, now)
-    alarms = check(paths, tables, now)
+    alarms = monitor.rings(gauges(paths, tables, now, pipeline.checked_at(paths)))
     monitor.save(paths.alarms, alarms)
+    control.write_run(
+        paths.runs,
+        control.Run(
+            at=shown.as_of,
+            trigger=trigger,
+            seconds=round(time.monotonic() - began, 1),
+            feed_ok=feed_ok,
+            new_records=saved,
+            clouds=len(shown.clouds),
+            best=max((c.chance_now for c in shown.clouds), default=0.0),
+            alarms=[a.name for a in alarms],
+            retrained=retrained,
+            model=shown.model,
+        ),
+    )
     snapshot.export(paths, now)
     record.export(paths, as_of(tables, now))
+    control.export(paths, tables, now, gauges)
     for alarm in alarms:
         log.warning("alarm: %s: %s", alarm.name, alarm.text)
     return Done(shown, alarms, retrained)

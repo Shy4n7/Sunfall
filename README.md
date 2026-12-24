@@ -56,11 +56,12 @@ published history (2010 to July 2026) ────┘         │               
 | `GET /v1/scores` | How often forecasts like these were right |
 | `GET /v1/record` | How the forecasts given so far turned out |
 | `GET /v1/nasa` | Earthfall against NASA's own model on the same new CMEs |
+| `GET /v1/control` | What the pipeline did, what it watches, and what a fault would look like |
 | `GET /v1/model` | The live version and the hash of the data it learned from |
 | `POST /v1/what-if` | The chance of an invented CME |
 | `GET /health/ready` | 503 when the records were not read for 24 hours, or no model is live |
 
-The page shows a day it got right and its most confident mistake. It reads plain files, so `earthfall export` is enough to host it anywhere without a server.
+The page shows a day it got right and its most confident mistake. Its control room shows every run, how close each alarm is to ringing, and drills: faults planted on purpose and passed through the real alarm code, including one that gets past it. It reads plain files, so `earthfall export` is enough to host it anywhere without a server.
 
 ```bash
 docker build -t earthfall . && docker run --rm -p 8000:8000 earthfall

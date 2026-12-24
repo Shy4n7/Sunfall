@@ -84,7 +84,9 @@ def _run(args: argparse.Namespace, paths: Paths) -> int:
     elif args.step == "serve":
         uvicorn.run(create_app(paths), host=args.host, port=args.port)
     elif args.step == "run":
-        done = daily.run(paths, DonkiClient(), _now())
+        done = daily.run(
+            paths, DonkiClient(), _now(), os.environ.get("GITHUB_EVENT_NAME", "by hand")
+        )
         best = max((c.chance_now for c in done.shown.clouds), default=0.0)
         print(f"{len(done.shown.clouds)} CMEs forecast, best chance {best:.0%}")
         print("trained a new version" if done.retrained else "no training due")

@@ -15,6 +15,7 @@ from earthfall import config
 
 MEASUREMENTS = ["cme_id", "launch", "lat", "lon", "half_width", "speed", "measured_at", "source"]
 NOT_MEASURED = "not measured"
+MAX_BROKEN = 0.02
 ARRIVALS = ["cme_id", "arrival", "filed_at", "source"]
 
 
@@ -189,14 +190,17 @@ def as_of(tables: Tables, moment: pd.Timestamp) -> pd.DataFrame:
     return known.sort_values(["launch", "cme_id"], ignore_index=True)
 
 
+def broken_share(tables: Tables) -> float:
+    broken = int((~tables.quarantine["reason"].str.startswith(NOT_MEASURED)).sum())
+    return broken / max(1, len(tables.measurements) + broken)
+
+
 def health(tables: Tables, moment: pd.Timestamp) -> list[str]:
     """Problems that should stop a training run. An empty list means healthy."""
     problems = []
     now = as_of(tables, moment)
-    broken = (~tables.quarantine["reason"].str.startswith(NOT_MEASURED)).sum()
-    total = len(tables.measurements) + broken
-    if total and broken / total > 0.02:
-        problems.append(f"{broken} of {total} rows are broken (limit 2%)")
+    if (broken := broken_share(tables)) > MAX_BROKEN:
+        problems.append(f"{broken:.1%} of the rows are broken (limit {MAX_BROKEN:.0%})")
     if now["cme_id"].duplicated().any():
         problems.append("a CME appears twice")
     settled = now.dropna(subset=["arrived"])

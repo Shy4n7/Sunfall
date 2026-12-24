@@ -58,6 +58,10 @@ class Paths:
         return self.state / "alarms.json"
 
     @property
+    def runs(self) -> Path:
+        return self.state / "runs.jsonl"
+
+    @property
     def last_read(self) -> Path:
         return self.state / "last_read.json"
 
@@ -90,6 +94,10 @@ BLOCK_DAYS = 27
 
 # CMEs older than this are left out of a forecast. The slowest known trip took 6.8 days.
 FORECAST_DAYS = 7
+
+# The schedule in .github/workflows/forecast.yml: minute 77 of the day (01:17 UTC), then every 6 h.
+RUN_EVERY_HOURS = 6
+RUN_MINUTE = 77
 
 # The feed is read every six hours. After this long without success, the forecast counts as old.
 STALE_AFTER_HOURS = 24.0

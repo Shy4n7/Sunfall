@@ -38,37 +38,84 @@ class Alarm:
     text: str
 
 
-def feed(checked_at: pd.Timestamp, newest: pd.Timestamp, now: pd.Timestamp) -> list[Alarm]:
+@dataclass(frozen=True)
+class Gauge:
+    """One thing that is watched. `value` is missing while there is too little to go by."""
+
+    name: str
+    label: str
+    value: float | None
+    limit: float
+    text: str
+
+    @property
+    def ringing(self) -> bool:
+        return self.value is not None and self.value > self.limit
+
+
+def rings(gauges: list[Gauge]) -> list[Alarm]:
+    return [Alarm(g.name, g.text) for g in gauges if g.ringing]
+
+
+def read_feed(checked_at: pd.Timestamp, newest: pd.Timestamp, now: pd.Timestamp) -> list[Gauge]:
     unread = (now - checked_at).total_seconds() / 3600
-    if unread > config.STALE_AFTER_HOURS:
-        return [Alarm("feed down", f"NASA's records were last read {unread:.0f} hours ago.")]
-    silent = (now - newest).total_seconds() / 86400
-    if silent > config.SILENT_AFTER_DAYS:
-        text = f"The feed answers, but its newest measurement is {silent:.0f} days old."
-        return [Alarm("feed silent", text)]
-    return []
+    # Counted up to the last reading, so a dead feed is not also called a silent one.
+    silent = max(0.0, (checked_at - newest).total_seconds() / 86400)
+    return [
+        Gauge(
+            "feed down",
+            "Hours since NASA's records were read",
+            round(unread, 1),
+            config.STALE_AFTER_HOURS,
+            f"NASA's records were last read {unread:.0f} hours ago.",
+        ),
+        Gauge(
+            "feed silent",
+            "Days without a new measurement",
+            round(silent, 1),
+            config.SILENT_AFTER_DAYS,
+            f"The feed answers, but its newest measurement is {silent:.0f} days old.",
+        ),
+    ]
+
+
+def feed(checked_at: pd.Timestamp, newest: pd.Timestamp, now: pd.Timestamp) -> list[Alarm]:
+    return rings(read_feed(checked_at, newest, now))
+
+
+def read_honest(settled: pd.DataFrame) -> Gauge:
+    name, label = "chances are off", "Arrivals against what the chances promised"
+    if len(settled) < HONEST_MINIMUM:
+        few = f"Needs {HONEST_MINIMUM} settled CMEs, has {len(settled)}."
+        return Gauge(name, label, None, HONEST_LIMIT, few)
+    chance, came = settled["chance"].to_numpy(float), settled["arrived"].sum()
+    off = abs(came - chance.sum()) / np.sqrt((chance * (1 - chance)).sum())
+    text = f"The chances added up to {chance.sum():.0f} arrivals, but {came:.0f} came."
+    return Gauge(name, label, round(float(off), 2), HONEST_LIMIT, text)
 
 
 def honest(settled: pd.DataFrame) -> list[Alarm]:
     """`chance` and `arrived` of recent CMEs whose outcome is known."""
-    if len(settled) < HONEST_MINIMUM:
-        return []
-    chance, came = settled["chance"].to_numpy(float), settled["arrived"].sum()
-    off = (came - chance.sum()) / np.sqrt((chance * (1 - chance)).sum())
-    if abs(off) <= HONEST_LIMIT:
-        return []
-    text = f"The chances added up to {chance.sum():.0f} arrivals, but {came:.0f} came."
-    return [Alarm("chances are off", text)]
+    return rings([read_honest(settled)])
+
+
+def read_timing(errors: pd.Series) -> Gauge:
+    name, label = "arrival times are off", "Hours between forecast and arrival"
+    newest = errors.dropna().tail(TIMING_ARRIVALS)
+    if len(newest) < TIMING_ARRIVALS:
+        few = f"Needs {TIMING_ARRIVALS} arrivals, has {len(newest)}."
+        return Gauge(name, label, None, TIMING_LIMIT_HOURS, few)
+    middle = float(newest.median())
+    side = "earlier" if middle < 0 else "later"
+    text = f"The newest {len(newest)} arrivals came {abs(middle):.0f} hours {side}"
+    return Gauge(
+        name, label, round(abs(middle), 1), TIMING_LIMIT_HOURS, text + " than forecast (median)."
+    )
 
 
 def timing(errors: pd.Series) -> list[Alarm]:
     """Hours from forecast to arrival, newest last."""
-    newest = errors.dropna().tail(TIMING_ARRIVALS)
-    if len(newest) < TIMING_ARRIVALS or abs(newest.median()) <= TIMING_LIMIT_HOURS:
-        return []
-    side = "earlier" if newest.median() < 0 else "later"
-    text = f"The newest {len(newest)} arrivals came {abs(newest.median()):.0f} hours {side}"
-    return [Alarm("arrival times are off", text + " than forecast (median).")]
+    return rings([read_timing(errors)])
 
 
 def shift(new: np.ndarray, old: np.ndarray, bins: int = 5) -> float:
@@ -82,7 +129,7 @@ def shift(new: np.ndarray, old: np.ndarray, bins: int = 5) -> float:
     return float(((share[0] - share[1]) * np.log(share[0] / share[1])).sum())
 
 
-def shape(measurements: pd.DataFrame, now: pd.Timestamp) -> list[Alarm]:
+def read_shape(measurements: pd.DataFrame, now: pd.Timestamp) -> list[Gauge]:
     """Do new CMEs look like earlier ones from the same source?
 
     Sources are never mixed. The live feed lists many small CMEs that the history leaves out,
@@ -99,24 +146,28 @@ def shape(measurements: pd.DataFrame, now: pd.Timestamp) -> list[Alarm]:
         (rows["launch"] < begin)
         & (rows["launch"] >= begin - pd.Timedelta(days=SHAPE_REFERENCE_DAYS))
     ]
-    if min(len(new), len(old)) < SHAPE_MINIMUM:
-        return []
-    limit = SHAPE_LIMIT + SHAPE_LUCK * (1 / len(new) + 1 / len(old))
     pairs = {
-        "distances from the Earth line": [
-            build_features(part)["aim"].to_numpy() for part in (new, old)
-        ],
-        "longitudes": [part["lon"].to_numpy(float) for part in (new, old)],
-        "widths": [part["half_width"].to_numpy(float) for part in (new, old)],
-        "speeds": [part["speed"].to_numpy(float) for part in (new, old)],
+        "distances from the Earth line": lambda part: build_features(part)["aim"],
+        "longitudes": lambda part: part["lon"],
+        "widths": lambda part: part["half_width"],
+        "speeds": lambda part: part["speed"],
     }
-    return [
-        Alarm(
-            f"unusual {name}", f"The {name} of new CMEs do not look like earlier ones ({far:.2f})."
-        )
-        for name, (a, b) in pairs.items()
-        if (far := shift(a, b)) > limit
-    ]
+    gauges = []
+    for name, column in pairs.items():
+        names = (f"unusual {name}", f"Change in {name}")
+        if min(len(new), len(old)) < SHAPE_MINIMUM:
+            few = f"Needs {SHAPE_MINIMUM} new and {SHAPE_MINIMUM} earlier CMEs."
+            gauges.append(Gauge(*names, None, SHAPE_LIMIT, few))
+            continue
+        limit = SHAPE_LIMIT + SHAPE_LUCK * (1 / len(new) + 1 / len(old))
+        far = shift(column(new).to_numpy(float), column(old).to_numpy(float))
+        text = f"The {name} of new CMEs do not look like earlier ones ({far:.2f})."
+        gauges.append(Gauge(*names, round(far, 2), round(limit, 2), text))
+    return gauges
+
+
+def shape(measurements: pd.DataFrame, now: pd.Timestamp) -> list[Alarm]:
+    return rings(read_shape(measurements, now))
 
 
 def save(path: Path, alarms: list[Alarm]) -> None:

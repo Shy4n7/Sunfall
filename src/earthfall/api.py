@@ -15,7 +15,8 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from earthfall import __version__, config, pipeline, record, snapshot
+from earthfall import __version__, config, control, daily, pipeline, record, snapshot
+from earthfall.control import Control
 from earthfall.nasa import Duel
 from earthfall.record import LiveRecord
 from earthfall.registry import RegistryError
@@ -97,6 +98,9 @@ def create_app(
         lambda: record.summary(record.read(paths.log), as_of(Tables.load(paths.clean), clock()))
     )
     kept_duel = _Kept(lambda: record.duel(paths, as_of(Tables.load(paths.clean), clock())))
+    kept_control = _Kept(
+        lambda: control.build(paths, Tables.load(paths.clean), clock(), daily.gauges)
+    )
     kept_model = _Kept(lambda: pipeline.live_version(paths))
 
     def keep_replay(moment: str) -> _Kept[Snapshot]:
@@ -149,6 +153,11 @@ def create_app(
             raise HTTPException(404, "nothing to compare yet")
         return duel
 
+    @app.get("/v1/control")
+    def get_control() -> Control:
+        """What the pipeline did, what it watches, and what a fault would look like."""
+        return kept_control.get()
+
     @app.get("/v1/model")
     def get_model() -> ModelCard:
         """The version that is live, and exactly what it was made from."""
@@ -189,7 +198,7 @@ def create_app(
         return Ready(status="not ready" if reasons else "ready", reasons=reasons)
 
     @app.get("/data/{name}.json", include_in_schema=False)
-    def page_data(name: str) -> Snapshot | Scores | LiveRecord | Duel:
+    def page_data(name: str) -> Snapshot | Scores | LiveRecord | Duel | Control:
         """The page asks for the same files whether it is hosted here or as plain files."""
         if name == "now":
             return kept_now.get()
@@ -199,6 +208,8 @@ def create_app(
             return get_record()
         if name == "nasa":
             return get_duel()
+        if name == "control":
+            return get_control()
         return get_replay(name)
 
     if (paths.site / "index.html").exists():
