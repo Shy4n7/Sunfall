@@ -32,4 +32,4 @@ Half of the arrivals are filed within about 6 days of launch and nine in ten wit
 - A saved model file is changed: it is refused, because its hash no longer fits.
 
 ## Next
-Decide on public hosting. The live record and the comparison with NASA fill up by themselves.
+The page is hosted as plain files on GitHub Pages. The API has no public host yet. The live record and the comparison with NASA fill up by themselves.

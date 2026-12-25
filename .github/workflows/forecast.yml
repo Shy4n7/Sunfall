@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["src/**", "data/**", "uv.lock", ".github/workflows/forecast.yml"]
+    paths: ["src/**", "site/**", "data/**", "uv.lock", ".github/workflows/forecast.yml"]
 
 # One run at a time, and never stopped halfway: two would write the same log.
 concurrency:
@@ -16,11 +16,14 @@ concurrency:
 permissions:
   contents: write
   issues: write
+  pages: read
 
 jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      pages: ${{ steps.pages.outputs.on }}
     steps:
       - uses: actions/checkout@v4
       - name: Fetch what earlier runs wrote
@@ -48,8 +51,32 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: uv run --no-sync sunfall notify
-      - uses: actions/upload-artifact@v4
+      - name: Is GitHub Pages on for this repo?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/pages" --silent 2>/dev/null; then
+            echo "on=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "Pages is off, so the page is not published." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-pages-artifact@v3
         with:
-          name: page
           path: site
           retention-days: 7
+
+  publish:
+    needs: run
+    if: needs.run.outputs.pages == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deploy

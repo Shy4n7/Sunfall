@@ -89,6 +89,7 @@ docker build -t sunfall . && docker run --rm -p 8000:8000 sunfall
 - **Everything it writes goes to the `state` branch**, one commit per run. So every forecast has a time on it, given before the outcome was known.
 - **Only the first forecast of each CME counts** in the live record. Later, wiser ones do not improve it. CMEs already flying when the log began are left out.
 - **NASA's own model is logged beside it**, and the two are scored on the same new CMEs. The rules were written first, and no winner is named before 30 arrivals: [docs/nasa.md](docs/nasa.md).
+- **The page is published after every run.** When GitHub Pages is on for this repo (Settings, Pages, Source: GitHub Actions), each run puts the page and the control room at [shy4n7.github.io/Sunfall](https://shy4n7.github.io/Sunfall/). While Pages is off that step is skipped.
 - **Alarms become GitHub issues**, and close by themselves. Each was tried on 12 years of past data and against planted faults: [docs/alarms.md](docs/alarms.md).
 
 ## The gate
@@ -133,7 +134,11 @@ To collect live records through api.nasa.gov, set `NASA_API_KEY` to your own [fr
 
 ## Data
 
-- `data/history`: made by `scripts/make_history.py` from the CME arrival catalogue of M. Nedal, H. Shalaby, A. Mahrous, D. Long, C. Cuddy and P. Gallagher (2026), [doi.org/10.5281/zenodo.23785224](https://doi.org/10.5281/zenodo.23785224), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Columns were selected and renamed.
-- `data/seed`: records from [NASA's DONKI database](https://kauai.ccmc.gsfc.nasa.gov/DONKI/), May to December 2026.
+- `data/history`: made by `scripts/make_history.py` from the CME arrival catalogue of M. Nedal, H. Shalaby, A. Mahrous, D. Long, C. Cuddy and P. Gallagher (2026), [doi.org/10.5281/zenodo.23785224](https://doi.org/10.5281/zenodo.23785224), released under the MIT licence, copied in [data/history/LICENSE-cmeicme.txt](data/history/LICENSE-cmeicme.txt). Columns were selected and renamed.
+- `data/seed`: public records from [NASA's DONKI database](https://kauai.ccmc.gsfc.nasa.gov/DONKI/), May to December 2026.
 
 More on the choices made: [docs/design.md](docs/design.md).
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The fonts in `site/fonts` keep their own licences, which sit beside them.
