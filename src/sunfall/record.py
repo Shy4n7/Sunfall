@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Hashable
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 from pydantic import AwareDatetime, BaseModel, Field
@@ -38,10 +40,24 @@ class LiveRecord(BaseModel):
     unannounced: int = Field(0, description="arrived without ever being forecast")
 
 
+def _worth_writing(line: Line, last: dict[Hashable, Any] | None) -> bool:
+    if last is None or line.model != last["model"]:
+        return True
+    if pd.Timestamp(line.expected).tz_localize(None) != last["expected"]:
+        return True
+    age = pd.Timestamp(line.made_at).tz_localize(None) - last["made_at"]
+    return bool(age >= pd.Timedelta(hours=config.LOG_AGAIN_AFTER_HOURS))
+
+
 def write(folder: Path, shown: Snapshot) -> Path:
-    """Add the forecasts to this month's file. Earlier lines are never touched."""
+    """Add the forecasts to this month's file. Earlier lines are never touched.
+
+    A forecast is new when the CME, its measurement or the model is. An unchanged one, whose chance
+    only sinks a little as time passes, is written again after `LOG_AGAIN_AFTER_HOURS`.
+    """
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{shown.as_of:%Y-%m}.jsonl"
+    last = {row["id"]: row for row in read(folder).to_dict("records")}
     lines = [
         Line(
             made_at=shown.as_of,
@@ -52,11 +68,12 @@ def write(folder: Path, shown: Snapshot) -> Path:
             expected=c.expected,
             earliest=c.earliest,
             latest=c.latest,
-        ).model_dump_json()
+        )
         for c in shown.clouds
     ]
+    lines = [line for line in lines if _worth_writing(line, last.get(line.id))]
     with path.open("a", encoding="utf-8") as out:
-        out.writelines(f"{line}\n" for line in lines)
+        out.writelines(f"{line.model_dump_json()}\n" for line in lines)
     return path
 
 

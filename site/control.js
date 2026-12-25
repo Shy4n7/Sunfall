@@ -2,7 +2,7 @@
 // running, the API itself. Drills use readings made by the real alarm code on broken data.
 {
 const $ = id => document.getElementById(id);
-const HOUR = 36e5, RAD = Math.PI / 180, AU = 149.6, SLOTS = 28;
+const HOUR = 36e5, RAD = Math.PI / 180, AU = 149.6, SLOTS = 28, SLOT = 6 * HOUR, LOOK_AGAIN = 3 * 6e4;
 const LIMIT_LOST = 13 * HOUR;
 const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
@@ -41,18 +41,21 @@ function write(at, text, cls = '') {
 }
 const say = (text, cls = 'you') => write(Date.now(), text, cls);
 
+// Checks that found nothing new are told for the last day only, or they would bury the rest.
+// What was told already is not told again when newer numbers come in.
+const told = new Set();
 function history() {
-  const lines = [];
+  const lines = [], day = Date.now() - 24 * HOUR;
   for (const c of sky.clouds) {
     lines.push([c.launch, `The Sun threw out a cloud, moving ${Math.round(c.speed)} km every second`]);
     if (c.nasa) lines.push([c.nasa.finished, `NASA's computer says the cloud from ${left(c.launch)} ${!c.nasa.arrival ? 'will miss us' : c.nasa.glancing ? 'might graze us' : 'will hit us'}`]);
   }
   for (const v of room.versions) lines.push([v.made_at, v.shipped ? 'It learned from the newest data and passed its exam' : 'It learned from the newest data but failed its exam, so the old version stays']);
   for (const r of room.runs) {
-    lines.push([r.at, `Checked NASA's records. ${plural(r.clouds, 'cloud', 'clouds')} from the past week, ${r.best >= .75 ? 'and at least one is likely to hit us' : r.best >= .25 ? 'and one might hit us' : 'none likely to hit us'}`]);
+    if (new Date(r.at) > day || r.new_records || r.alarms.length) lines.push([r.at, `Checked NASA's records. ${plural(r.clouds, 'cloud', 'clouds')} from the past week, ${r.best >= .75 ? 'and at least one is likely to hit us' : r.best >= .25 ? 'and one might hit us' : 'none likely to hit us'}`]);
     if (r.alarms.length) lines.push([r.at, `Problem found: ${r.alarms.map(a => TROUBLE[a] ?? a).join(' ')}`, 'hot']);
   }
-  lines.sort((a, b) => new Date(a[0]) - new Date(b[0])).forEach(l => write(...l));
+  lines.filter(l => !told.has(l[0] + l[1]) && told.add(l[0] + l[1])).sort((a, b) => new Date(a[0]) - new Date(b[0])).forEach(l => write(...l));
   $('log').scrollTop = $('log').scrollHeight;
 }
 
@@ -195,7 +198,7 @@ map.addEventListener('keydown', e => {
 /* Alarms */
 // The nine lamps. Each one stands for several checks.
 const LAMPS = [
-  ['Runs on time', ['no news'], 'It checks the Sun every 6 hours, day and night. The last check came on time.'],
+  ['Runs on time', ['no news'], 'It checks the Sun about once an hour, day and night. The last check was recent.'],
   ['NASA is sending data', ['feed down', 'feed silent'], "Everything here starts with NASA's records of the Sun. They are arriving."],
   ['The data looks right', ['bad data', 'unusual distances from the Earth line', 'unusual longitudes', 'unusual widths', 'unusual speeds'], 'New clouds look like the ones seen before, so nothing seems broken on the way here.'],
   ['Its chances are honest', ['chances are off'], 'When it promised a number of hits, about that many came.'],
@@ -359,9 +362,10 @@ function switches() {
 }
 
 /* Top bar */
-const slotStart = t => { const every = room.every_hours * HOUR, shift = room.first_run_minute * 6e4; return Math.floor((t - shift) / every) * every + shift; };
+const slotStart = (t, every = room.every_hours * HOUR) => { const shift = room.first_run_minute * 6e4; return Math.floor((t - shift) / every) * every + shift; };
+// Each mark is a quarter of a day. GitHub skips a check now and then, so one in six hours is enough.
 function week(now) {
-  const every = room.every_hours * HOUR, last = slotStart(now), born = Math.min(...room.runs.map(r => +new Date(r.at)));
+  const every = SLOT, last = slotStart(now, every), born = Math.min(...room.runs.map(r => +new Date(r.at)));
   $('week').replaceChildren(...Array.from({length: SLOTS}, (_, i) => {
     const s = last - (SLOTS - 1 - i) * every, runs = room.runs.filter(r => { const t = +new Date(r.at); return t >= s && t < s + every; });
     const state = runs.length ? (runs.some(r => r.alarms.length || r.feed_ok === false) ? 'alarm' : 'ok') : s + every <= born ? '' : i === SLOTS - 1 ? 'due' : +new Date(room.as_of) < s ? '' : 'missed';
@@ -444,6 +448,16 @@ document.querySelectorAll('[data-tour]').forEach(screen => {
   b.addEventListener('click', () => { if (sky) open_(HELP[k].map(c => [k, c]), b); }); screen.querySelector('h2').append(b);
 });
 
+// The page asks for newer numbers while it is open, so it can be left running on a screen.
+async function lookAgain() {
+  if (document.hidden) return;
+  const fresh = await json('data/control.json');
+  if (new Date(fresh.as_of) <= new Date(room.as_of)) return;
+  const [clouds, tested] = await Promise.all([json('data/now.json'), json('data/scores.json')]), was = picked?.id;
+  room = fresh; sky = clouds; scores = tested;
+  board(); model(); history(); week(Date.now()); lamps(); clocks(Date.now());
+  const best = sky.clouds.find(c => c.id === was) ?? inFlight()[0] ?? sky.clouds[0]; picked = null; if (best) pick(best, false);
+}
 async function start() {
   [room, sky, scores] = await Promise.all([json('data/control.json'), json('data/now.json'), json('data/scores.json')]);
   try { await json('v1/watch'); live = true; } catch { live = false; }
@@ -454,6 +468,8 @@ async function start() {
   $('mapnote').textContent = 'Places are estimates';
   if (matchMedia('(min-width:680px) and (max-width:999px)').matches) channel('alarms');
   setInterval(() => perSecond(Date.now()), 1000);
+  const again = () => lookAgain().catch(error => console.warn('No newer numbers yet', error));
+  setInterval(again, LOOK_AGAIN); document.addEventListener('visibilitychange', again);
   if (live) setInterval(() => { if (!document.hidden) readApi().then(lamps).catch(() => say('It did not answer', 'hot')); }, 5000);
   let then = performance.now();
   const frame = t => { if (t - then > 30) { const now = Date.now(); drawMap(now, Math.min(.1, (t - then) / 1000)); drawScope(now); then = t; } if (!still) requestAnimationFrame(frame); };

@@ -88,6 +88,23 @@ def test_nothing_is_counted_before_it_settles(log):
     assert (got.waiting, got.settled, got.hours_off) == (3, 0, None)
 
 
+def test_an_hourly_run_does_not_repeat_itself(tmp_path):
+    def lines():
+        return len(record.read(tmp_path))
+
+    record.write(tmp_path, shown(at(1), cloud("a", at(1), 0.2, at(4))))
+    record.write(tmp_path, shown(at(1, 1), cloud("a", at(1), 0.19, at(4))))
+    assert lines() == 1
+    record.write(tmp_path, shown(at(1, 2), cloud("a", at(1), 0.4, at(3))))
+    assert lines() == 2, "a new measurement moves the arrival, so it is a new forecast"
+    record.write(
+        tmp_path, shown(at(1, 3), cloud("a", at(1), 0.4, at(3)), cloud("b", at(1), 0.1, at(5)))
+    )
+    assert lines() == 3, "only the new CME"
+    record.write(tmp_path, shown(at(1, 8), cloud("a", at(1), 0.3, at(3))))
+    assert lines() == 4, "six hours later it is written again"
+
+
 def test_writing_only_ever_adds(log):
     path = log / "2027-01.jsonl"
     before = path.read_text()

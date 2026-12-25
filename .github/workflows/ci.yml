@@ -22,6 +22,8 @@ jobs:
           uv run ruff format --check .
           uv run ruff check .
           uv run mypy
+      - name: The page's script can be read
+        run: node --check site/control.js
       - name: Tests
         run: uv run pytest --cov=sunfall --cov-fail-under=90
       - name: Walk through the past and apply the gate
