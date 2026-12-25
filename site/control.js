@@ -2,7 +2,7 @@
 // running, the API itself. Drills use readings made by the real alarm code on broken data.
 {
 const $ = id => document.getElementById(id);
-const HOUR = 36e5, RAD = Math.PI / 180, AU = 149.6, SLOTS = 28, SLOT = 6 * HOUR, LOOK_AGAIN = 3 * 6e4;
+const HOUR = 36e5, RAD = Math.PI / 180, AU = 149.6, SLOTS = 21, SLOT = 8 * HOUR, LOOK_AGAIN = 3 * 6e4;
 const LIMIT_LOST = 13 * HOUR;
 const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
@@ -198,7 +198,7 @@ map.addEventListener('keydown', e => {
 /* Alarms */
 // The nine lamps. Each one stands for several checks.
 const LAMPS = [
-  ['Runs on time', ['no news'], 'It checks the Sun about once an hour, day and night. The last check was recent.'],
+  ['Runs on time', ['no news'], 'It checks the Sun three times a day, by itself. The last check was recent.'],
   ['NASA is sending data', ['feed down', 'feed silent'], "Everything here starts with NASA's records of the Sun. They are arriving."],
   ['The data looks right', ['bad data', 'unusual distances from the Earth line', 'unusual longitudes', 'unusual widths', 'unusual speeds'], 'New clouds look like the ones seen before, so nothing seems broken on the way here.'],
   ['Its chances are honest', ['chances are off'], 'When it promised a number of hits, about that many came.'],
@@ -363,7 +363,7 @@ function switches() {
 
 /* Top bar */
 const slotStart = (t, every = room.every_hours * HOUR) => { const shift = room.first_run_minute * 6e4; return Math.floor((t - shift) / every) * every + shift; };
-// Each mark is a quarter of a day. GitHub skips a check now and then, so one in six hours is enough.
+// Each mark is a third of a day, one for every check. GitHub starts them late or skips one now and then.
 function week(now) {
   const every = SLOT, last = slotStart(now, every), born = Math.min(...room.runs.map(r => +new Date(r.at)));
   $('week').replaceChildren(...Array.from({length: SLOTS}, (_, i) => {

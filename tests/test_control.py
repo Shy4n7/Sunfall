@@ -57,12 +57,14 @@ def test_runs_are_read_back_newest_first(ready):
 def test_the_page_knows_the_real_schedule():
     """The dial marks missed runs, so its hours must be the ones GitHub uses."""
     text = (ROOT / ".github" / "workflows" / "forecast.yml").read_text()
-    minute = re.search(r'cron: "(\d+) \* \* \* \*"', text).group(1)
-    assert (1, int(minute)) == (config.RUN_EVERY_HOURS, config.RUN_MINUTE)
+    minute, hours = re.search(r'cron: "(\d+) ([\d,]+) \* \* \*"', text).groups()
+    first = config.RUN_MINUTE // 60
+    assert int(minute) == config.RUN_MINUTE % 60
+    assert [int(h) for h in hours.split(",")] == list(range(first, 24, config.RUN_EVERY_HOURS))
     assert "data/control.json" in (ROOT / "site" / "control.js").read_text()
 
 
 def test_export_is_what_the_page_reads(ready):
     (ready.site / "data").mkdir(parents=True)
     path = control.export(ready, pipeline.build(ready), NOW, daily.gauges)
-    assert json.loads(path.read_text())["every_hours"] == 1
+    assert json.loads(path.read_text())["every_hours"] == 8

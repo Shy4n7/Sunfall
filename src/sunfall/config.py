@@ -99,14 +99,14 @@ BLOCK_DAYS = 27
 # CMEs older than this are left out of a forecast. The slowest known trip took 6.8 days.
 FORECAST_DAYS = 7
 
-# The schedule in .github/workflows/forecast.yml: 17 minutes past every hour.
-RUN_EVERY_HOURS = 1
-RUN_MINUTE = 17
+# The schedule in .github/workflows/forecast.yml: minute 77 of the day (01:17 UTC), then every 8 h.
+RUN_EVERY_HOURS = 8
+RUN_MINUTE = 77
 
 # A forecast that has not changed is written to the live record again only after this long.
 LOG_AGAIN_AFTER_HOURS = 6.0
 
-# The feed is read about every hour. After this long without success, the forecast counts as old.
+# The feed is read three times a day. After this long without success, the forecast counts as old.
 STALE_AFTER_HOURS = 24.0
 
 # The feed answers but holds nothing new. The longest such spell since July 2026 was 5 days.

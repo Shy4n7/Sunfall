@@ -3,7 +3,7 @@ name: forecast
 on:
   schedule:
     # GitHub starts these late when it is busy, and sometimes skips one. The page allows for that.
-    - cron: "17 * * * *"
+    - cron: "17 1,9,17 * * *"
   workflow_dispatch:
   push:
     branches: [main]

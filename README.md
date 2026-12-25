@@ -42,7 +42,7 @@ published history (2010 to July 2026) ────┘         │               
 | Train | `sunfall train` | Trains a version. It goes live only if it passes the gate |
 | Forecast | `sunfall predict` | Lists the CMEs still on their way |
 | Show | `sunfall serve` | Runs the API and the page |
-| All of it | `sunfall run` | What the schedule does every hour |
+| All of it | `sunfall run` | What the schedule does three times a day |
 | Undo | `sunfall rollback` | Puts the previous live version back |
 
 ## The API and the page
@@ -84,7 +84,7 @@ docker build -t sunfall . && docker run --rm -p 8000:8000 sunfall
 
 ## Running by itself
 
-`.github/workflows/forecast.yml` runs every hour: collect, forecast, write down, check. GitHub starts it late when it is busy and skips some, so expect fewer than 24 a day. An open control room looks for new numbers every three minutes. Once a week it also trains a new version, which goes live only if it passes the gate.
+`.github/workflows/forecast.yml` runs three times a day (01:17, 09:17 and 17:17 UTC): collect, forecast, write down, check. GitHub starts it late when it is busy and sometimes skips one. An open control room looks for new numbers every three minutes. Once a week it also trains a new version, which goes live only if it passes the gate.
 
 - **Everything it writes goes to the `state` branch**, one commit per run. So every forecast has a time on it, given before the outcome was known.
 - **Only the first forecast of each CME counts** in the live record. Later, wiser ones do not improve it. CMEs already flying when the log began are left out.

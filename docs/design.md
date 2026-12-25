@@ -19,7 +19,7 @@ A forecast service that stays honest while it runs by itself. Anyone should be a
 | Timing drift | Shift by last year's median error | Train on recent years only | Keeps the shape learned from all arrivals |
 | API and page | One snapshot shape for both | A separate page backend | They cannot disagree, and the page also works as plain files |
 | Old data | Page and `/health/ready` say so | Keep showing the last forecast | An old "nothing is coming" is the most dangerous wrong answer |
-| Schedule | GitHub Actions, every hour | A server with cron | Free, logged, and a failed run sends an email. Fast CMEs take under a day, so once a day is too rare |
+| Schedule | GitHub Actions, three times a day | A server with cron | Free, logged, and a failed run sends an email. Fast CMEs take under a day, so once a day is too rare |
 | State | A git branch | A database or bucket | The history of commits shows that no forecast was changed later |
 
 ## Labels arrive late

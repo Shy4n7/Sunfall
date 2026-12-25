@@ -90,4 +90,4 @@ def test_alarms_survive_saving(tmp_path):
 
 
 def test_limits_leave_room_for_missed_runs():
-    assert config.STALE_AFTER_HOURS >= 3 * 6
+    assert config.STALE_AFTER_HOURS >= 3 * config.RUN_EVERY_HOURS
