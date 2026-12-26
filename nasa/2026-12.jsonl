@@ -76,3 +76,6 @@
 {"seen_at":"2026-12-25T16:39:26.267264Z","id":"2026-12-25T11:12:00-CME-001","finished":"2026-12-25T14:17:00Z","arrival":null,"glancing":false}
 {"seen_at":"2026-12-25T16:39:26.267264Z","id":"2026-12-25T04:18:00-CME-001","finished":"2026-12-25T14:53:00Z","arrival":null,"glancing":false}
 {"seen_at":"2026-12-25T21:58:34.324317Z","id":"2026-12-25T11:48:00-CME-001","finished":"2026-12-25T16:52:00Z","arrival":null,"glancing":false}
+{"seen_at":"2026-12-26T07:21:52.646494Z","id":"2026-12-25T21:36:00-CME-001","finished":"2026-12-26T01:23:00Z","arrival":null,"glancing":false}
+{"seen_at":"2026-12-26T07:21:52.646494Z","id":"2026-12-25T19:00:00-CME-001","finished":"2026-12-26T01:54:00Z","arrival":null,"glancing":false}
+{"seen_at":"2026-12-26T07:21:52.646494Z","id":"2026-12-26T00:24:00-CME-001","finished":"2026-12-26T02:44:00Z","arrival":null,"glancing":false}
