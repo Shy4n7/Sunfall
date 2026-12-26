@@ -54,5 +54,6 @@ def made_up() -> Tables:
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Paths:
     """A private copy of the project's data, so tests never touch real state."""
     shutil.copytree(ROOT / "data", tmp_path / "data")
+    shutil.copytree(ROOT / "site" / "fonts", tmp_path / "site" / "fonts")
     monkeypatch.setenv("SUNFALL_HOME", str(tmp_path))
     return Paths()

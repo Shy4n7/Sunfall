@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Hashable
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +39,30 @@ class LiveRecord(BaseModel):
     hours_off: float | None = Field(None, description="average error of the arrival times")
     too_late: int = Field(0, description="had already arrived when first forecast")
     unannounced: int = Field(0, description="arrived without ever being forecast")
+
+
+class Answer(BaseModel):
+    """One CME: what was said about it first, by both sides, and what happened."""
+
+    id: str
+    launch: AwareDatetime
+    made_at: AwareDatetime
+    chance: float
+    expected: AwareDatetime
+    nasa: str | None = Field(None, description="comes, grazes or misses; missing if not modelled")
+    nasa_arrival: AwareDatetime | None = None
+    settled: bool
+    came: AwareDatetime | None = None
+    too_late: bool = Field(False, description="it had already arrived when first forecast")
+
+
+class Answers(BaseModel):
+    """Every forecast of the live record beside its outcome, newest first."""
+
+    as_of: AwareDatetime
+    since: AwareDatetime
+    miss_after_days: float = config.LABEL_MATURITY_DAYS
+    clouds: list[Answer]
 
 
 def _worth_writing(line: Line, last: dict[Hashable, Any] | None) -> bool:
@@ -110,9 +135,52 @@ def duel(paths: config.Paths, known: pd.DataFrame) -> nasa.Duel | None:
     return None if ours.empty or theirs.empty else nasa.compare(ours, theirs, known)
 
 
-def export(paths: config.Paths, known: pd.DataFrame) -> Path:
+def _utc(value: Any) -> datetime:
+    return pd.Timestamp(value).tz_localize("UTC").to_pydatetime()
+
+
+def _utc_or_none(value: Any) -> datetime | None:
+    return None if pd.isna(value) else _utc(value)
+
+
+def _nasa_said(row: dict[Hashable, Any]) -> str | None:
+    if pd.isna(row["finished"]):
+        return None
+    if pd.isna(row["nasa_arrival"]):
+        return "misses"
+    return "grazes" if row["glancing"] is True else "comes"
+
+
+def answers(
+    log: pd.DataFrame, theirs: pd.DataFrame, known: pd.DataFrame, moment: pd.Timestamp
+) -> Answers:
+    said = theirs[["id", "finished", "arrival", "glancing"]].rename(
+        columns={"arrival": "nasa_arrival"}
+    )
+    table = outcomes(log, known).merge(said, on="id", how="left")
+    clouds = [
+        Answer(
+            id=row["id"],
+            launch=_utc(row["launch"]),
+            made_at=_utc(row["made_at"]),
+            chance=round(row["chance"], 4),
+            expected=_utc(row["expected"]),
+            nasa=_nasa_said(row),
+            nasa_arrival=_utc_or_none(row["nasa_arrival"]),
+            settled=pd.notna(row["arrived"]),
+            came=_utc_or_none(row["arrival"]),
+            too_late=bool(row["arrival"] <= row["made_at"]),
+        )
+        for row in table.sort_values("launch", ascending=False).to_dict("records")
+    ]
+    return Answers(as_of=_utc(moment), since=_utc(log["made_at"].min()), clouds=clouds)
+
+
+def export(paths: config.Paths, known: pd.DataFrame, moment: pd.Timestamp) -> Path:
     path = paths.site / "data" / "record.json"
     path.write_text(summary(read(paths.log), known).model_dump_json(indent=1) + "\n")
+    every = answers(read(paths.log), nasa.read(paths.nasa_log), known, moment)
+    (path.parent / "answers.json").write_text(every.model_dump_json(indent=1) + "\n")
     if against := duel(paths, known):
         (path.parent / "nasa.json").write_text(against.model_dump_json(indent=1) + "\n")
     return path

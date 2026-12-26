@@ -375,7 +375,10 @@ function week(now) {
 let second = 0;
 function perSecond(now) {
   $('local').textContent = hms(now);
-  $('next').textContent = span(slotStart(now) + room.every_hours * HOUR - now);
+  // Counts up from the last check. A countdown would be wrong: GitHub starts the next one hours late, and nobody can say how many.
+  const last = +new Date(room.as_of), due = slotStart(last) + room.every_hours * HOUR;
+  $('next').textContent = span(now - last);
+  $('nextsay').textContent = now < due ? `since it last checked, next due ${hm(due)} or later` : 'since it last checked, next one is on its way';
   clocks(now);
   if (++second % 30 === 0) { week(now); lamps(); }
 }

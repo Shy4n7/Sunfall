@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from sunfall import config, control, monitor, nasa, pipeline, record, snapshot
+from sunfall import config, control, monitor, nasa, pipeline, record, share, snapshot
 from sunfall.donki import DonkiClient, DonkiError, load_raw
 from sunfall.monitor import Alarm, Gauge
 from sunfall.registry import Registry
@@ -156,7 +156,12 @@ def run(
         ),
     )
     snapshot.export(paths, now)
-    record.export(paths, as_of(tables, now))
+    record.export(paths, as_of(tables, now), now)
+    try:
+        share.export(paths, shown)
+    except OSError as error:
+        # A missing font must not cost a forecast. The page keeps the picture of the last run.
+        log.warning("could not draw the picture for shared links: %s", error)
     control.export(paths, tables, now, gauges)
     for alarm in alarms:
         log.warning("alarm: %s: %s", alarm.name, alarm.text)

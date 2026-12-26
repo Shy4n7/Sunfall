@@ -6,6 +6,15 @@
 <title>Sunfall</title>
 <meta name="description" content="Will this solar storm cloud reach Earth, and when?">
 <meta name="theme-color" content="#000000">
+<meta property="og:title" content="Will a solar storm hit Earth?">
+<meta property="og:description" content="A live forecast from NASA's records, checked three times a day.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://shy4n7.github.io/Sunfall/">
+<meta property="og:image" content="https://shy4n7.github.io/Sunfall/data/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The best chance right now of a solar storm cloud reaching Earth">
+<meta name="twitter:card" content="summary_large_image">
 <style>
 @font-face{font-family:"Instrument Serif";src:url(fonts/instrument-serif-latin-400-normal.woff2) format("woff2");font-display:swap}
 :root{--w:#F0EEE6;--dim:#A9A79F;--o:#E2885D;--line:#2A2926;--pad:clamp(22px,6vw,96px);--serif:"Instrument Serif",Georgia,serif;color-scheme:dark}
@@ -28,7 +37,8 @@ section{padding:0 var(--pad)}
 
 <style>
 header{display:flex;justify-content:space-between;align-items:center;min-height:60px;padding:env(safe-area-inset-top) var(--pad) 0;font-size:22px}
-header a{min-height:44px;display:inline-flex;align-items:center}
+header a{min-height:44px;display:inline-flex;align-items:center;white-space:nowrap}
+@media(max-width:380px){header{font-size:18px}}
 .days{display:flex;flex-wrap:wrap;gap:0 26px;margin:14px 0 22px}
 .days button{min-height:44px;color:var(--dim);border-bottom:1px solid transparent}
 .days button[aria-pressed=true]{color:var(--w);border-color:var(--o)}
@@ -44,7 +54,7 @@ header a{min-height:44px;display:inline-flex;align-items:center}
 #picked{text-align:center;text-wrap:balance;margin:12px auto 0;min-height:4.3em}
 @media(min-width:900px){.top{grid-template-columns:1fr minmax(0,min(46vw,72svh));align-items:center;column-gap:5vw;min-height:calc(100svh - 80px)}.map{width:100%;max-width:none}#picked{min-height:3em}}
 </style>
-<header><span>Sunfall</span><a href="control.html">Control room</a><a href="https://shy4n7.github.io/shyan-portfolio/">Shyan Paul</a></header>
+<header><span>Sunfall</span><a href="answers.html">Results</a><a href="control.html">Control room</a><a href="https://shy4n7.github.io/shyan-portfolio/">Shyan Paul</a></header>
 <main>
 <section class="top">
   <div>
@@ -109,7 +119,7 @@ footer p+p{margin-top:12px}
   <div id="live" hidden>
     <h2>Its record since it went live</h2>
     <p id="live1"></p>
-    <p class="dim">Every forecast is written down before anyone knows the outcome, and never changed afterwards.</p>
+    <p class="dim">Every forecast is written down before anyone knows the outcome, and never changed afterwards. <a href="answers.html">See each one beside what happened</a>.</p>
   </div>
   <div id="duel" hidden>
     <h2>Against NASA's own model</h2>

@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 import pandas as pd
 import pytest
 
-from sunfall import record
+from sunfall import nasa, record
 from sunfall.snapshot import Cloud, Snapshot
 
 
@@ -86,6 +86,41 @@ def test_nothing_is_counted_before_it_settles(log):
     known = truth().assign(arrived=float("nan"))
     got = record.summary(record.read(log), known)
     assert (got.waiting, got.settled, got.hours_off) == (3, 0, None)
+
+
+def theirs(*rows):
+    table = pd.DataFrame(rows, columns=["id", "finished", "arrival", "glancing"])
+    for name in ("finished", "arrival"):
+        table[name] = pd.to_datetime(table[name]).astype("datetime64[ns]")
+    return table
+
+
+def test_each_answer_shows_both_forecasts_and_the_outcome(log):
+    known = truth(already="2027-01-03", hit="2027-01-05T10:00", late="2027-01-03T20:00")
+    said = theirs(
+        ("hit", "2027-01-02T09:00", "2027-01-05T02:00", True),
+        ("miss", "2027-01-02T09:00", None, False),
+    )
+    got = record.answers(record.read(log), said, known, pd.Timestamp("2027-01-20"))
+    by = {c.id: c for c in got.clouds}
+    assert got.clouds[0].id == "late", "newest first"
+    assert "already flying" not in by, "it had a head start"
+    assert (by["hit"].chance, by["hit"].nasa, by["hit"].came) == (0.6, "grazes", at(5, 10))
+    assert (by["miss"].nasa, by["miss"].settled, by["miss"].came) == ("misses", True, None)
+    assert (by["late"].nasa, by["late"].too_late) == (None, True)
+
+
+def test_an_answer_waits_until_it_is_known(log):
+    known = truth().assign(arrived=float("nan"))
+    got = record.answers(record.read(log), theirs(), known, pd.Timestamp("2027-01-05"))
+    assert not any(c.settled for c in got.clouds)
+
+
+def test_an_empty_nasa_log_is_no_problem(log, tmp_path):
+    got = record.answers(
+        record.read(log), nasa.read(tmp_path / "none"), truth(), pd.Timestamp("2027-02-01")
+    )
+    assert {c.nasa for c in got.clouds} == {None}
 
 
 def test_an_hourly_run_does_not_repeat_itself(tmp_path):

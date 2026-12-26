@@ -67,7 +67,6 @@ def quick(monkeypatch):
 
 
 def test_a_cloud_from_launch_to_outcome(home, monkeypatch):
-    (home.root / "site").mkdir()
     monkeypatch.setattr("sunfall.registry.datetime", FixedClock)
 
     first = daily.run(home, feed(runs=[OLD_RUN]), NOW)
@@ -86,6 +85,8 @@ def test_a_cloud_from_launch_to_outcome(home, monkeypatch):
     assert FAST["activityID"] not in [c.id for c in third.shown.clouds]
     shown = json.loads((home.site / "data" / "record.json").read_text())
     assert (shown["settled"], shown["came"], shown["unannounced"]) == (1, 1, 0)
+    answers = json.loads((home.site / "data" / "answers.json").read_text())
+    assert [(c["nasa"], c["came"][:10]) for c in answers["clouds"]] == [("comes", "2026-12-26")]
     assert shown["hours_off"] < 24
     assert record.read(home.log)["made_at"].nunique() == 3
     duel = json.loads((home.site / "data" / "nasa.json").read_text())
@@ -93,8 +94,15 @@ def test_a_cloud_from_launch_to_outcome(home, monkeypatch):
     assert duel["nasa"]["warned_and_came"] == 1
 
 
+def test_a_picture_that_fails_does_not_stop_the_forecast(home, monkeypatch, caplog):
+    monkeypatch.setattr("sunfall.registry.datetime", FixedClock)
+    for font in (home.site / "fonts").iterdir():
+        font.unlink()
+    assert daily.run(home, feed(), NOW).shown.clouds
+    assert "could not draw the picture" in caplog.text
+
+
 def test_nasa_runs_failing_does_not_stop_the_forecast(home, monkeypatch):
-    (home.root / "site").mkdir()
     monkeypatch.setattr("sunfall.registry.datetime", FixedClock)
     done = daily.run(home, feed(runs_status=503), NOW)
     assert done.shown.clouds
@@ -103,7 +111,6 @@ def test_nasa_runs_failing_does_not_stop_the_forecast(home, monkeypatch):
 
 
 def test_a_dead_feed_rings_after_a_day_and_keeps_the_forecast(home, monkeypatch):
-    (home.root / "site").mkdir()
     monkeypatch.setattr("sunfall.registry.datetime", FixedClock)
     daily.run(home, feed(), NOW)
     soon = daily.run(home, feed(status=503), NOW + pd.Timedelta(hours=6))
