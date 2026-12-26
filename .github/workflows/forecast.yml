@@ -24,6 +24,8 @@ jobs:
     timeout-minutes: 15
     outputs:
       pages: ${{ steps.pages.outputs.on }}
+      checked_at: ${{ steps.numbers.outputs.checked_at }}
+      text: ${{ steps.numbers.outputs.text }}
     steps:
       - uses: actions/checkout@v4
       - name: Fetch what earlier runs wrote
@@ -61,6 +63,15 @@ jobs:
           else
             echo "Pages is off, so the page is not published." >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: What this run says, for the message at the end
+        id: numbers
+        run: |
+          echo "checked_at=$(jq -r .checked_at site/data/now.json)" >> "$GITHUB_OUTPUT"
+          clouds=$(jq '.clouds | length' site/data/now.json)
+          best=$(jq '[.clouds[].chance_now] + [0] | max * 100 | round' site/data/now.json)
+          checks=$(jq -r '(.gauges | length) as $all | ([.gauges[] | select(.ringing)] | length) as $bad
+            | if $bad == 0 then "All \($all) checks OK" else "\($bad) of \($all) checks found a problem" end' site/data/control.json)
+          echo "text=$clouds clouds watched, highest chance of reaching Earth $best%. $checks." >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
@@ -80,3 +91,41 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v4
         id: deploy
+
+  # Runs that start by themselves end with a message to the owner. A push does not: whoever pushed is already looking.
+  tell:
+    needs: [run, publish]
+    if: always() && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SITE: https://shy4n7.github.io/Sunfall
+      PORTFOLIO: https://shy4n7.github.io/shyan-portfolio/sunfall/
+      RESULT: ${{ needs.run.result }}
+      CHECKED_AT: ${{ needs.run.outputs.checked_at }}
+      TEXT: ${{ needs.run.outputs.text }}
+      LOG: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait until the public page shows this run, then tell the owner
+        run: |
+          if [ "$RESULT" != success ]; then
+            .github/tell.sh "Problem: this run of Sunfall did not finish. See $LOG"
+            exit
+          fi
+          for _ in $(seq 30); do
+            live=$(curl -sf "$SITE/data/now.json?at=$RANDOM" | jq -r .checked_at || true)
+            [ "$live" = "$CHECKED_AT" ] && break
+            sleep 15
+          done
+          if [ "$live" != "$CHECKED_AT" ]; then
+            .github/tell.sh "Problem: Sunfall ran, but its page still shows older numbers. $TEXT See $LOG"
+          elif ! curl -sfo /dev/null "$PORTFOLIO"; then
+            .github/tell.sh "Sunfall updated, but the portfolio page did not open. $TEXT"
+          else
+            .github/tell.sh "Sunfall updated. $TEXT The control room and the portfolio show the new numbers: $SITE/control.html"
+          fi
