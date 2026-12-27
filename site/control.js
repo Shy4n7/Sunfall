@@ -19,8 +19,9 @@ const hm = fmt({hour: '2-digit', minute: '2-digit', hour12: false});
 const dayName = fmt({weekday: 'long', day: 'numeric', month: 'long'});
 const leftIn = fmt({day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false}), left = t => leftIn(t).replace(',', '');
 const span = ms => { const s = Math.floor(Math.abs(ms) / 1000); return `${two(Math.floor(s / 3600))}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`; };
-const json = async path => {
-  const r = await fetch(path, {cache: 'no-store'});
+// The first read may use a copy that is a few minutes old, so the room opens at once. Newer numbers follow.
+const json = async (path, cache = 'no-store') => {
+  const r = await fetch(path, {cache});
   if (!r.ok || !(r.headers.get('content-type') ?? '').includes('json')) throw new Error(`${path}: ${r.status}`);
   return r.json();
 };
@@ -462,8 +463,9 @@ async function lookAgain() {
   const best = sky.clouds.find(c => c.id === was) ?? inFlight()[0] ?? sky.clouds[0]; picked = null; if (best) pick(best, false);
 }
 async function start() {
-  [room, sky, scores] = await Promise.all([json('data/control.json'), json('data/now.json'), json('data/scores.json')]);
-  try { await json('v1/watch'); live = true; } catch { live = false; }
+  const asked = location.hostname.endsWith('.github.io') ? false : json('v1/watch').then(() => true, () => false); // the public copy has no API to ask
+  [room, sky, scores] = await Promise.all(['control', 'now', 'scores'].map(name => json(`data/${name}.json`, 'default')));
+  live = await asked;
   await readApi();
   wind = Array.from({length: still ? 0 : 170}, grain);
   board(); history(); model(); switches(); week(Date.now()); lamps(); perSecond(Date.now());
@@ -472,7 +474,7 @@ async function start() {
   if (matchMedia('(min-width:680px) and (max-width:999px)').matches) channel('alarms');
   setInterval(() => perSecond(Date.now()), 1000);
   const again = () => lookAgain().catch(error => console.warn('No newer numbers yet', error));
-  setInterval(again, LOOK_AGAIN); document.addEventListener('visibilitychange', again);
+  setTimeout(again, 1500); setInterval(again, LOOK_AGAIN); document.addEventListener('visibilitychange', again); document.addEventListener('prerenderingchange', again);
   if (live) setInterval(() => { if (!document.hidden) readApi().then(lamps).catch(() => say('It did not answer', 'hot')); }, 5000);
   let then = performance.now();
   const frame = t => { if (t - then > 30) { const now = Date.now(); drawMap(now, Math.min(.1, (t - then) / 1000)); drawScope(now); then = t; } if (!still) requestAnimationFrame(frame); };
