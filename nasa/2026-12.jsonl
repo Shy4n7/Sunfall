@@ -86,3 +86,7 @@
 {"seen_at":"2026-12-29T17:22:14.253568Z","id":"2026-12-29T08:00:00-CME-001","finished":"2026-12-29T16:46:00Z","arrival":null,"glancing":false}
 {"seen_at":"2026-12-30T07:59:32.646248Z","id":"2026-12-29T19:36:00-CME-001","finished":"2026-12-29T21:18:00Z","arrival":"2027-01-01T12:00:00Z","glancing":true}
 {"seen_at":"2026-12-30T17:06:27.979877Z","id":"2026-12-30T03:00:00-CME-001","finished":"2026-12-30T14:04:00Z","arrival":null,"glancing":false}
+{"seen_at":"2026-12-30T22:48:38.063393Z","id":"2026-12-30T01:48:00-CME-001","finished":"2026-12-30T16:57:00Z","arrival":null,"glancing":false}
+{"seen_at":"2026-12-30T22:48:38.063393Z","id":"2026-12-30T14:24:00-CME-001","finished":"2026-12-30T19:12:00Z","arrival":null,"glancing":false}
+{"seen_at":"2026-12-30T22:48:38.063393Z","id":"2026-12-30T05:48:00-CME-001","finished":"2026-12-30T21:57:00Z","arrival":null,"glancing":false}
+{"seen_at":"2026-12-30T22:48:38.063393Z","id":"2026-12-30T07:36:00-CME-001","finished":"2026-12-30T22:16:00Z","arrival":"2027-01-03T00:00:00Z","glancing":true}
