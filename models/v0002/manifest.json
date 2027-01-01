@@ -1,0 +1,17 @@
+{
+  "version": "v0002",
+  "kind": "formula",
+  "made_at": "2027-01-01T08:30:30+00:00",
+  "known_as_of": "2027-01-01 08:30:23.308157",
+  "cmes": 4517,
+  "arrivals": 588,
+  "data_sha256": "63fa6aa915fa3ba9ce00a3b427291a15ce626183911ffab176798f5155b8a875",
+  "files": {
+    "model.json": "1d42677faeb4a0cd690f889d735df623bee13d4e1bb6e7f193d71df9079cedd3",
+    "travel.json": "1ee015857476cd549d318b17d071c42fa1dbd27898af18f47c8db2bc9b89200a"
+  },
+  "code_commit": "ff8b1c0547ddbd859867db9fcd5fef4f87f00e29",
+  "code_version": "0.1.0",
+  "python": "3.14.4",
+  "scikit_learn": "1.10.0"
+}
